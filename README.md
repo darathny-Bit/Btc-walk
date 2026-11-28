@@ -70,6 +70,10 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 ## The job comes by itself (2.14)
 With the key and team password in (⋮ › Your actions; on the demo it's ⋮ › **Connect to BTC**, first in the list, 2.14.1), the phone looks in btc-drop's `projects/` folder, opens each `.btcpack` with the team password and loads the job it finds over the demo (several: it asks which), then asks who you are. Build sends it (`projects/<job hash>.btcpack`, the project file locked like a pack) when someone makes it (⋮ › Phone project file…) and by itself when anything in it changed; the phone checks for a newer one every 10 minutes at most when it opens, and takes it without touching your days. **Load project…** still works for a file, and now takes any file (an iPhone greys out `.btcproject` otherwise); the app checks it.
 
+## The day as a timetable (2.28)
+
+A day has one header: ← the day ("Today, Sun 29 Nov", with Live or Closed, where you were and how many lines), search, and ⋮ (Compile this day, Settings). The app bar steps aside in a day; the job and the search of every day are on Home. The totals are filters: **All**, then each kind the day has; sending a line goes back to All. Lines read like a timetable: the time in its own column down one line, the words unboxed and bigger, and what kind it is in plain words underneath (Note, Clash, @AK Action, ITP-06 3.2). A faint hour mark sits between hours, and on today a lime **Now** line under the last one says where your next line lands.
+
 ## Swipes that work on iPhone and Android (2.27)
 
 A swipe on an action card is always the card's, open or closed: right is done, left is pass on, the card follows your finger, and past a third of the way (or a quick flick) letting go does it. Android buzzes at that point; the iPhone label pops instead (iPhone web apps can't buzz). Undo is on the toast. Starting on an open card's Done or Pass on buttons doesn't swipe.

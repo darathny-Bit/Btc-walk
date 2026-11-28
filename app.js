@@ -5,7 +5,7 @@
    BTC), or by hand from the project file Build makes (⋮ › Load project). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.27';
+  var VERSION = '2.28';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
@@ -336,18 +336,20 @@
   function picsHtml(ps, id) { return ps.length ? '<span class="e-ph n' + Math.min(ps.length, 3) + '">' + ps.map(function (p, i) { return '<img src="' + p + '" alt="Photo ' + (i + 1) + '"' + (id ? ' data-lph="' + esc(id) + '|' + i + '"' : '') + '>'; }).join('') + '</span>' : ''; }
   function fmtH(h) { return h >= 1 ? (Math.round(h * 10) / 10) + ' h' : Math.round(h * 60) + ' min'; }
   function whoTxt(w) { return String(w || '').split(/\s+/).filter(Boolean).map(function (h) { return '@' + h; }).join(' '); }
-  function itpHead(e) { return 'ITP · ' + (e.itp && e.line ? esc(e.itp) + ' ' + esc(e.line) : 'TO SORT ON THE PC'); }
+  function itpHead(e) { return e.itp && e.line ? esc(e.itp) + ' ' + esc(e.line) : 'ITP · to sort on the PC'; }
   function entryHtml(e, hl) {
     var mark = function (s) { s = esc(s); if (!hl) return s; var q = hl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return s.replace(new RegExp('(' + esc(q) + ')', 'ig'), '<mark>$1</mark>'); };
-    var where = e.itp ? (e.area ? e.area + ' · ' : '') + e.itp : e.area || (e.tag && String(e.text || '').toUpperCase().indexOf(e.tag) < 0 ? e.tag : '') || '';
+    var where = e.itp ? (e.area || (e.line ? '' : e.itp)) : e.area || (e.tag && String(e.text || '').toUpperCase().indexOf(e.tag) < 0 ? e.tag : '') || '';
     var who = e.who ? whoTxt(e.who) + ' · ' : '';
-    var head = e.type === 'action' ? 'ACTION · ' + (e.who ? esc(whoTxt(e.who)) : 'you') + (e.priority ? ' · ' + esc(e.priority) : '') : e.type === 'itp' ? itpHead(e) : e.type === 'delay' ? 'DELAY' + (e.lost ? ' · ' + fmtH(e.lost).toUpperCase() + ' LOST' : '') : e.type === 'instruction' ? 'INSTRUCTION' + (e.who ? ' · FROM ' + esc(whoTxt(e.who)) : '') : (TYPE[e.type] || 'Note').toUpperCase();
+    var head = e.type === 'action' ? '<span class="who">' + (e.who ? esc(whoTxt(e.who)) : 'you') + '</span>Action' + (e.priority ? ' · ' + esc(e.priority) : '') : e.type === 'itp' ? itpHead(e) : e.type === 'delay' ? 'Delay' + (e.lost ? ' · ' + fmtH(e.lost) + ' lost' : '') : e.type === 'instruction' ? 'Instruction' + (e.who ? ' · from ' + esc(whoTxt(e.who)) : '') : (TYPE[e.type] || 'Note');
     var meta = [where ? '<span class="' + (e.there ? 'there' : '') + '">' + mark(where) + '</span>' : '', e.party ? '<span class="pty ' + esc(e.dir) + '">' + (e.dir === 'ours' ? '↙ from ' : '↗ chase ') + mark(e.party) + '</span>' : '', e.type !== 'action' && who ? esc(who.replace(' · ', '')) : '', e.due ? 'due ' + esc(dayLabel(e.due)) : '', e.edited ? 'edited' : '', (e.notFound || []).length ? '<span class="nf">@' + esc(e.notFound.join(' @')) + ' not found</span>' : ''].filter(Boolean).join(' · ');
     var ed = S.edit === e.id;
-    return '<button type="button" class="e ' + e.type + (ed ? ' ed' : '') + (S.fresh === e.id ? ' new' : '') + '" data-e="' + esc(e.id) + '"><span class="e-h"><span class="e-k">' + (ed ? PEN : '') + head + '</span><span>' + hm(e.time) + (e.shipped ? ' ✓' : '') + '</span></span>' +
-      (e.text ? '<span class="e-t">' + mark(e.text) + '</span>' : '') + (e.type === 'flowon' ? (e.action ? '<span class="e-a">→ ' + mark(e.action) + '</span>' : '<span class="e-none">⚠ No action yet · tap to add</span>') : e.type === 'force' && e.action ? '<span class="e-a">→ ' + mark(e.action) + '</span>' : '') +
-      (e.type === 'force' ? '<span class="e-m">→ Commission’s forces &amp; bridges</span>' : e.type === 'tagphoto' ? '<span class="e-m">→ the tag’s photos in Commission</span>' : '') +
-      (meta ? '<span class="e-m">' + meta + '</span>' : '') + picsHtml(pics(e), e.id) + '</button>';
+    // 2.28: the day reads as a timetable: the time in its own column, the line unboxed, what kind it is underneath
+    return '<button type="button" class="e ' + e.type + (ed ? ' ed' : '') + (S.fresh === e.id ? ' new' : '') + '" data-e="' + esc(e.id) + '"><span class="e-tm">' + hm(e.time) + '</span><span class="e-b">' +
+      (e.text ? '<span class="e-t">' + (ed ? PEN : '') + mark(e.text) + '</span>' : '') + (e.type === 'flowon' ? (e.action ? '<span class="e-a">→ ' + mark(e.action) + '</span>' : '<span class="e-none">⚠ No action yet · tap to add</span>') : e.type === 'force' && e.action ? '<span class="e-a">→ ' + mark(e.action) + '</span>' : '') +
+      picsHtml(pics(e), e.id) +
+      '<span class="e-h"><span class="e-k">' + (!e.text && ed ? PEN : '') + head + '</span>' + (meta ? '<span class="e-m">' + meta + '</span>' : '') + '</span>' +
+      (e.type === 'force' ? '<span class="e-m">→ Commission’s forces &amp; bridges</span>' : e.type === 'tagphoto' ? '<span class="e-m">→ the tag’s photos in Commission</span>' : '') + '</span></button>';
   }
   var PEN = '<svg class="pen" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
   var BIN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
@@ -361,34 +363,43 @@
       '<button type="button" class="pin-x del" data-act="delete" aria-label="Delete this line">' + BIN + '</button>' +
       '<button type="button" class="pin-x" data-act="cancel" aria-label="Stop editing">×</button></div>';
   }
-  // The day opens with its name and totals; a place heading starts each stretch at one place (2.0).
+  // The day's totals are filters (2.28): All, then each kind it has; tap one to see just those.
+  var DFL = [['flowon', 'clash', 'clashes'], ['force', 'force', 'forces'], ['tagphoto', 'tag photo', 'tag photos'], ['action', 'action', 'actions'], ['itp', 'ITP', 'ITP'], ['note', 'note', 'notes'], ['delay', 'delay', 'delays'], ['instruction', 'instruction', 'instructions']];
   function dayHead(d, es) {
-    var c = counts(es), t = today(), dd = dayDate(d);
-    var chip = function (cls, n, w) { return n ? '<span><i class="' + cls + '"></i>' + n + ' ' + w + '</span>' : ''; };
-    return '<div class="dayhead" id="dayhead"><div class="k">' + (d === t ? 'Today' : d === addDays(t, -1) ? 'Yesterday' : dd.getDate() + ' ' + MO[dd.getMonth()] + ' ' + dd.getFullYear()) + '</div><h1>' + ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dd.getDay()] + '</h1>' +
-      (es.length ? '<div class="chips">' + chip('dot-n', c.note, 'note' + (c.note === 1 ? '' : 's')) + chip('dot-f', c.flowon, 'clash' + (c.flowon === 1 ? '' : 'es')) + chip('dot-x', c.force, 'force' + (c.force === 1 ? '' : 's')) + chip('dot-t', c.tagphoto, 'tag photo' + (c.tagphoto === 1 ? '' : 's')) + chip('dot-a', c.action, 'action' + (c.action === 1 ? '' : 's')) + chip('dot-i', c.itp, 'ITP') + (c.photo ? '<span>▣ ' + c.photo + ' photo' + (c.photo === 1 ? '' : 's') + '</span>' : '') + '</div>' : '') + '<div id="wxslot"></div></div>';
+    var c = counts(es), all = es.filter(function (e) { return e.type !== 'weather'; }).length, f = S.dfl || 'all';
+    var b = function (k, txt, dot) { return '<button type="button" class="' + (f === k ? 'on' : '') + '" data-dfl="' + k + '" aria-pressed="' + (f === k) + '">' + (dot ? '<i class="dot-' + dot + '"></i>' : '') + txt + '</button>'; };
+    var DOT = { note: 'n', flowon: 'f', force: 'x', tagphoto: 't', action: 'a', itp: 'i', delay: 'd', instruction: 'in' };
+    var kinds = DFL.filter(function (k) { return c[k[0]]; });
+    return '<div class="dayhead" id="dayhead">' + (kinds.length > 1 || f !== 'all' ? '<div class="dfl">' + b('all', 'All ' + all) + kinds.map(function (k) { return b(k[0], c[k[0]] + ' ' + (c[k[0]] === 1 ? k[1] : k[2]), DOT[k[0]]); }).join('') + '</div>' : '') + '<div id="wxslot"></div></div>';
   }
   function placeOf(e) { return e.location || ''; }
+  function hourWord(h) { return h === 0 ? '12 am' : h < 12 ? h + ' am' : h === 12 ? '12 pm' : (h - 12) + ' pm'; }
   function withPlaces(list, q) {
-    var last = null;
+    var last = null, lastH = null;
     return list.map(function (e) {
-      var p = placeOf(e), h = '';
-      if (!q && p !== last && p) h = '<div class="place"><i></i>' + esc(p) + ' · from ' + hm(e.time) + '</div>';
-      last = p; return h + entryHtml(e, q);
+      var p = placeOf(e), h = '', hr = new Date(e.time).getHours();
+      if (!q && lastH !== null && hr !== lastH) h += '<div class="hr">' + hourWord(hr) + '</div>';   // an hour mark (2.28)
+      if (!q && p !== last && p) h += '<div class="place"><i></i>' + esc(p) + ' · from ' + hm(e.time) + '</div>';
+      last = p; lastH = hr; return h + entryHtml(e, q);
     }).join('');
   }
+  // Now (2.28): on today, a lime line under the last one says where the next line lands, with the time
+  function nowHtml() { return '<div class="nowl" id="nowl"><span>' + hm(new Date().toISOString()) + '</span><b>Now</b></div>'; }
+  setInterval(function () { var n = $('nowl'); if (n) n.firstChild.textContent = hm(new Date().toISOString()); }, 30000);
   function renderDay() {
     var d = S.day, es = S.entries.filter(function (e) { return e.day === d; }).sort(function (a, b) { return a.time < b.time ? -1 : 1; });
     var q = S.find.trim().toLowerCase(), shown = q ? es.filter(function (e) { return matches(e, q); }) : es.filter(function (e) { return e.type !== 'weather'; });   // weather lives in the strip (2.1)
+    var f = S.dfl || 'all'; if (!q && f !== 'all') shown = shown.filter(function (e) { return e.type === f; });
     var un = es.some(function (e) { return !e.shipped; });
     var loc = S.loc ? (S.loc.itp ? (S.loc.area ? S.loc.area + ' · ' : '') + S.loc.itp : S.loc.name) : '';
     main.innerHTML = '<div class="dhead"><button type="button" class="icon" data-act="back" aria-label="Back to days"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>' +
-      '<span class="t"><b>' + (d === today() ? 'Today · ' : '') + esc(dayLabel(d)) + '</b><span>' + esc(S.proj.project.code || '') + ' · ' + es.length + ' line' + (es.length === 1 ? '' : 's') + ' · ' + (es.length ? dayWord(d, un) : 'nothing yet') + '</span></span>' +
-      '<button type="button" class="icon" data-act="compileday" aria-label="Compile this day" title="Compile this day"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg></button>' +
-      '<button type="button" class="icon' + (S.findOpen ? ' on' : '') + '" data-act="findday" aria-label="Search this day"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button></div>' +
+      '<span class="t"><b>' + (d === today() ? 'Today, ' : d === addDays(today(), -1) ? 'Yesterday, ' : '') + esc(dayLabel(d)) + '</b><span>' + (function () { var w = es.length ? dayWord(d, un) : 'Nothing yet', pl = {}; es.forEach(function (e) { var x = e.location || e.area; if (x) pl[x] = 1; }); pl = Object.keys(pl).slice(0, 2).join(' · ');
+        return '<em class="' + (w === 'Live' ? 'live' : '') + '">' + w + '</em>' + (pl ? esc(pl) + ' · ' : '') + es.length + ' line' + (es.length === 1 ? '' : 's'); })() + '</span></span>' +
+      '<button type="button" class="icon' + (S.findOpen ? ' on' : '') + '" data-act="findday" aria-label="Search this day"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>' +
+      '<button type="button" class="icon dots" data-act="daymore" aria-label="More">⋮</button></div>' +
       (S.findOpen ? '<div class="findbar"><input type="search" id="find-day" placeholder="Search this day" value="' + esc(S.find) + '" aria-label="Search this day"><span>' + (q ? shown.length + ' of ' + es.length : '') + '</span></div>' : '') +
       '<div class="chat" id="chat">' + (q ? '' : dayHead(d, es)) + (q && shown.length < es.length ? '<span class="note-c">' + (es.length - shown.length) + ' lines hidden · tap one to see it in the chat</span>' : '') +
-      (shown.length ? withPlaces(shown, q) : '<div class="empty">' + (q ? 'Nothing matches.' : 'Type below: a note, a photo, a clash (<b>what changed ; what next</b>) or an action (<b>@person</b>, <b>P1</b>, <b>fri</b>). <b>at SBR 1</b> says where you are.') + '</div>') + '</div>' +
+      (shown.length ? withPlaces(shown, q) + (!q && d === today() ? nowHtml() : '') : '<div class="empty">' + (q ? 'Nothing matches.' : 'Type below: a note, a photo, a clash (<b>what changed ; what next</b>) or an action (<b>@person</b>, <b>P1</b>, <b>fri</b>). <b>at SBR 1</b> says where you are.') + '</div>') + '</div>' +
       (loc ? '<div class="loc"><span class="l">At</span><b>' + esc(loc) + '</b><button type="button" data-act="unloc" aria-label="Clear where you are">×</button></div>' : '') +
       '<div class="comp"><div class="reads" id="reads"></div><div class="sug" id="sug"></div>' + (S.photos.length ? '<div class="thumbs">' + S.photos.map(function (p, i) { return '<button type="button" class="thumb" data-tph="' + i + '" aria-label="Photo ' + (i + 1) + ': see it, or take it off"><img src="' + p + '" alt=""></button>'; }).join('') + '<span class="thumbs-t">' + S.photos.length + ' photo' + (S.photos.length === 1 ? '' : 's') + (S.edit ? ' on this line' : ' go with the next line') + '</span></div>' : '') +
       (S.edit ? pinHtml() : '') + '<div class="comp-row"><button type="button" class="cam" data-act="photo" aria-label="Add a photo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M9 6l1.5-2h3L15 6"/></svg></button><button type="button" class="cam" data-act="pics" aria-label="Add photos from the phone"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg></button>' +
@@ -476,6 +487,7 @@
     await kvSet('parties:' + S.proj.project.id, S.newParties);
   }
   async function send() {
+    S.dfl = 'all';   // a new line always shows (2.28)
     var b = $('box'); if (!b) return;
     var raw = b.value.trim(); if (!raw && !S.photos.length && !S.edit) return;
     var p = parse(raw, S.day);
@@ -540,7 +552,7 @@
         return '<div class="res-day">' + (d === today() ? 'Today · ' : '') + esc(dayLabel(d)) + (d !== today() && !closedDay(d) ? ' <span class="tag" style="color:var(--flow-ink)">Open</span>' : '') + '</div>' + byDay[d].map(function (e) {
           var dot = e.type === 'flowon' ? 'dot-f' : e.type === 'force' ? 'dot-x' : e.type === 'tagphoto' ? 'dot-t' : e.type === 'action' ? 'dot-a' : e.type === 'itp' ? 'dot-i' : 'dot-n', hlq = q && q.charAt(0) !== '@' ? q : '';
           var mk = function (s) { s = esc(s); if (!hlq) return s; return s.replace(new RegExp('(' + esc(hlq.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) + ')', 'ig'), '<mark>$1</mark>'); };
-          var where = e.itp ? (e.area ? e.area + ' · ' : '') + e.itp : e.area || e.tag || '';
+          var where = e.itp ? (e.area || (e.line ? '' : e.itp)) : e.area || e.tag || '';
           return '<button type="button" class="res" data-jump="' + esc(e.id) + '"><span class="tm">' + hm(e.time) + '</span><span style="display:flex;flex-direction:column;gap:3px"><span style="font-size:15px"><span class="' + dot + '">●</span> ' + mk(e.text) + (e.action ? ' <b>→ ' + mk(e.action) + '</b>' : '') + (e.who ? ' @' + esc(e.who) : '') + '</span>' + (where || pics(e).length ? '<span class="e-m">' + esc(where) + (pics(e).length ? (where ? ' · ' : '') + '▣ ' + pics(e).length + ' photo' + (pics(e).length === 1 ? '' : 's') : '') + '</span>' : '') + '</span></button>';
         }).join('');
       }).join('') + (!days.length ? '<div class="empty">' + (q ? 'Nothing matches “' + esc(S.findAll) + '”.' : 'Type to search every day. <b>clashes</b>, <b>actions</b> or <b>@NH</b> work too.') + '</div>' : '') + '</div></div>';
@@ -1414,7 +1426,7 @@
   function render() {
     $('proj').textContent = (S.proj.project.code || S.proj.project.name || '') + ' ▾';
     $('find').classList.toggle('on', S.view === 'findall');
-    var was = S.shown; S.shown = S.view;
+    var was = S.shown; S.shown = S.view; document.body.classList.toggle('inday', S.view === 'day');   // 2.28: a day has one header
     if (S.view === 'day') renderDay(); else if (S.view === 'dayprint') renderDayPrint(); else if (S.view === 'findall') renderFindAll(); else if (S.view === 'evidence') renderEvidence(); else if (S.view === 'recap') renderRecap(); else renderDays();
     if (was && was !== S.view) slide(S.view === 'days' || (S.view === 'day' && was === 'dayprint') ? 'back' : 'fwd');
     stretchable();
@@ -1457,7 +1469,7 @@
     H.guard = false; toast('Press back again to leave');
     clearTimeout(H.leaving); H.leaving = setTimeout(function () { if (!H.guard) { history.pushState({ walk: 'guard' }, ''); H.guard = true; } }, 2600);
   });
-  function openDay(d) { wxFetch(); S.openAct = null; S.view = 'day'; S.day = d; S.find = ''; S.findOpen = false; S.edit = null; S.as = null; render(); }
+  function openDay(d) { wxFetch(); S.openAct = null; S.dfl = 'all'; S.view = 'day'; S.day = d; S.find = ''; S.findOpen = false; S.edit = null; S.as = null; render(); }
 
   document.addEventListener('click', async function (ev) {
     var pac = ev.target.closest && ev.target.closest('.pa-sw');
@@ -1468,6 +1480,8 @@
       if (ev.target.closest('.pa-d')) return;
       setOpenAct(S.openAct === pid ? null : pid); sync(); buzz(6); return;
     }
+    var dfb = ev.target.closest && ev.target.closest('[data-dfl]');
+    if (dfb) { S.dfl = dfb.dataset.dfl; renderDay(); buzz(4); return; }   // the day's filters (2.28)
     var t = ev.target.closest('button, [data-day], [data-e], [data-jump], [data-put], [data-line], [data-me], [data-filter], [data-fix]');
     if (t && t.dataset.ins != null) { var bi = $('box'); if (!bi) return; var cur = bi.value; bi.value = /^\w+\.$/.test(t.dataset.ins.trim()) ? t.dataset.ins + cur.replace(/^\s+/, '') : cur.replace(/\s*$/, '') + (cur.trim() ? ' ' : '') + t.dataset.ins.replace(/^\s+/, ''); S.draft = bi.value; bi.focus(); bi.setSelectionRange(bi.value.length, bi.value.length); grow(); reads(); buzz(4); return; }
     if (t && t.dataset.ev) { S.evItp = t.dataset.ev; S.evLine = null; renderEvidence(); slide('fwd'); sync(); return; }
@@ -1503,7 +1517,9 @@
     if (!act) return;
     if (act === 'today') openDay(today());
     else if (act === 'back') { if ((S.view === 'evidence' && S.evItp) || S.view === 'dayprint') { history.back(); return; } S.view = 'days'; S.edit = null; render(); }
-    else if (act === 'compileday') { S.edit = null; S.findOpen = false; S.find = ''; S.view = 'dayprint'; render(); }
+    else if (act === 'daymore') { sheet('<div class="grip"></div><h2>' + esc(dayLabel(S.day)) + '</h2><div class="list"><button type="button" data-act="compileday"><span class="lt"><b>Compile this day</b><span>The site diary page for this day, to read, sign or share</span></span></button><button type="button" data-act="opensettings"><span class="lt"><b>Settings</b><span>' + esc(S.proj.project.name) + ': project, you, actions, weather</span></span></button></div>'); }
+    else if (act === 'opensettings') { hideSheet(function () { settings(); }); }
+    else if (act === 'compileday') { var toPrint = function () { S.edit = null; S.findOpen = false; S.find = ''; S.view = 'dayprint'; render(); }; if (sheetOpen()) hideSheet(toPrint); else toPrint(); }
     else if (act === 'evidence') { S.view = 'evidence'; S.evItp = null; S.evLine = null; render(); }
     else if (act === 'recap') { S.view = 'recap'; render(); }
     else if (act === 'closesheet') { S.passFor = null; closeSheet(); }
