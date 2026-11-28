@@ -513,3 +513,6 @@ input, textarea { caret-color: var(--lime); }
 .sug button::after, .filters button::after, .chip.here button::after { content: ''; position: absolute; inset: -6px -2px; }
 .hello { padding: 4px 2px 6px; }
 .hello:has(#wxnow:not(:empty)) h1 { padding-right: 118px; }
+
+/* 2.27: on Android the phone's Back takes a swipe from either edge, so the action cards sit a little further in */
+.android .pas { margin: 0 6px; }

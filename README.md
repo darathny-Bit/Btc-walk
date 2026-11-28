@@ -70,6 +70,12 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 ## The job comes by itself (2.14)
 With the key and team password in (⋮ › Your actions; on the demo it's ⋮ › **Connect to BTC**, first in the list, 2.14.1), the phone looks in btc-drop's `projects/` folder, opens each `.btcpack` with the team password and loads the job it finds over the demo (several: it asks which), then asks who you are. Build sends it (`projects/<job hash>.btcpack`, the project file locked like a pack) when someone makes it (⋮ › Phone project file…) and by itself when anything in it changed; the phone checks for a newer one every 10 minutes at most when it opens, and takes it without touching your days. **Load project…** still works for a file, and now takes any file (an iPhone greys out `.btcproject` otherwise); the app checks it.
 
+## Swipes that work on iPhone and Android (2.27)
+
+A swipe on an action card is always the card's, open or closed: right is done, left is pass on, the card follows your finger, and past a third of the way (or a quick flick) letting go does it. Android buzzes at that point; the iPhone label pops instead (iPhone web apps can't buzz). Undo is on the toast. Starting on an open card's Done or Pass on buttons doesn't swipe.
+- **iPhone (Home Screen app):** BTC Walk's own swipe-back only starts in the outer 16 px of the left edge, never on Home (tap a card to close it) and never on a card. Before, a right swipe on an open card near the edge slid the whole page and closed the card.
+- **Android:** the phone's Back takes a swipe from either edge, so BTC Walk adds no edge gesture and the cards sit 24 px in, clear of it.
+
 ## Calmer and easier to tap (2.26)
 
 Home leads with your actions: the greeting is one line, the stat tiles are gone (the week's lines and photos sit on the **Week** tile, ITP lines on **Evidence**) and the demo note moves to the bottom. Only the main button is lime; "Close Sat 28" is orange like the warning it sits in. Section names are plain words, not shouted capitals. Every button is at least 44 px to tap, keyboard focus shows a lime ring, text selection and the cursor are lime, and movement eases out without overshoot. The swipe hint on your actions shows on your first three days, then it's learnt.

@@ -5,10 +5,11 @@
    BTC), or by hand from the project file Build makes (⋮ › Load project). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.26';
+  var VERSION = '2.27';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
+  if (/Android/i.test(navigator.userAgent)) document.documentElement.classList.add('android');   // 2.27: Android's own Back owns both screen edges
   var FORMAT = 'btcwalk', PFORMAT = 'btcproject';
 
   // ---------- the demo job (generic) ----------
@@ -735,10 +736,12 @@
     if (id) { var el = document.querySelector('.pa-sw.open'); if (el) setTimeout(function () { el.scrollIntoView({ block: 'nearest', behavior: MOTION ? 'smooth' : 'auto' }); }, 120); }
   }
   // Swipe a row (2.11): right is done, left is pass on. Past a third of the row (or a quick flick) it goes; short of it, it springs back.
+  // 2.27: an open card swipes too (not from its buttons), the swipe is always the card's (never the page's), and a buzz
+  // where the phone can (Android) marks the point where letting go will do it.
   (function () {
     var sw = null;
     document.addEventListener('pointerdown', function (e) {
-      var w = e.target.closest && e.target.closest('.pa-sw'); if (!w || w.classList.contains('open') || e.target.closest('.pa-tick') || e.button > 0) return;
+      var w = e.target.closest && e.target.closest('.pa-sw'); if (!w || e.target.closest('.pa-tick, .pa-d button') || e.button > 0) return;
       sw = { w: w, row: w.querySelector('.pa'), x: e.clientX, y: e.clientY, t: Date.now(), dx: 0, on: false, id: e.pointerId };
     });
     document.addEventListener('pointermove', function (e) {
@@ -746,7 +749,7 @@
       var dx = e.clientX - sw.x, dy = e.clientY - sw.y;
       if (!sw.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; } if (Math.abs(dx) < 10) return; sw.on = true; sw.row.style.transition = 'none'; try { sw.w.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } }
       sw.dx = dx; sw.row.style.transform = 'translateX(' + dx + 'px)'; sw.w.dataset.dir = dx > 0 ? 'done' : 'pass';
-      sw.w.classList.toggle('go', Math.abs(dx) > sw.w.offsetWidth / 3);
+      var go = Math.abs(dx) > sw.w.offsetWidth / 3; if (go !== sw.w.classList.contains('go')) { sw.w.classList.toggle('go', go); if (go) buzz(8); }
     });
     var end = function (e) {
       if (!sw || (e && e.pointerId !== sw.id)) return;
@@ -1698,7 +1701,8 @@
   var sw = null;
   document.addEventListener('touchstart', function (ev) {
     sw = null;
-    if (!S.edgeSwipe || ev.touches.length !== 1 || ev.touches[0].clientX > 24 || H.n < 1 || (ev.target.closest && ev.target.closest('canvas, [data-nodrag]'))) return;
+    // 2.27: only from the outer sliver, never on Home (an open card closes with a tap) and never from an action card
+    if (!S.edgeSwipe || S.view === 'days' || ev.touches.length !== 1 || ev.touches[0].clientX > 16 || H.n < 1 || (ev.target.closest && ev.target.closest('canvas, [data-nodrag], .pa-sw'))) return;
     sw = { x: ev.touches[0].clientX, y: ev.touches[0].clientY, dx: 0, el: sheetOpen() ? $('sheet').firstElementChild : main };
   }, { passive: true });
   document.addEventListener('touchmove', function (ev) {
