@@ -1,11 +1,11 @@
 /* BTC Walk: the phone's site diary for BTC.
    The day is the chat: open it and type. Notes, photos, clashes ("what changed ; what next") and actions (@person)
    all go in the day's one chat. Close Day sends the day to BTC through btc-drop, locked with the team password; actions
-   go on their own straight away. BTC files it into your site diary. The job comes from btc-drop too (⋮ › Connect to
-   BTC), or by hand from the project file Build makes (⋮ › Load project). Nothing goes anywhere else. */
+   go on their own straight away. BTC files it into your site diary. The job comes from btc-drop too (Settings › BTC);
+   the phone follows the job BTC sends and moves to a new one by itself (2.29). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.28';
+  var VERSION = '2.29';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
@@ -299,7 +299,7 @@
     var wk = weekOf(t), wc = counts(wk.es), fn = firstName();
     // 2.26 (Impeccable pass): no kicker above the greeting and no stat tiles; the week's figures live on the two tools
     var html = '<div class="hello"><h1>' + greet() + (fn ? ', <span>' + esc(fn) + '.</span>' : '.') + '</h1><div id="wxnow"></div></div>';
-    var demoNote = S.proj.demo ? '<div class="bar-info">Demo job (made-up names). Connect to BTC in ⋮ and your job loads by itself.</div>' : '';
+    var demoNote = S.proj.demo ? '<div class="bar-info">Demo job (made-up names). Tap the square at the top right › Connect to BTC, and your job loads by itself.</div>' : '';
     if (!S.proj.demo && age >= 7) html += '<div class="bar-warn">Project file is ' + age + ' days old<button type="button" data-act="load">Reload</button></div>';
     var open = toClose(ds, t).sort(function (a, b) { return a.day < b.day ? -1 : 1; }), sending = ds.filter(function (d) { return d.unshipped && closedDay(d.day); });
     if (open.length) { var od = dayDate(open[0].day); html += '<div class="bar-warn">' + (open.length === 1 ? esc(dayLabel(open[0].day)) + ' isn’t closed' : open.length + ' days aren’t closed') + '<button type="button" data-act="closeday" data-v="' + open[0].day + '">Close ' + WD[od.getDay()] + ' ' + od.getDate() + '</button></div>'; }
@@ -575,7 +575,7 @@
     var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
     var key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(j.salt), iterations: j.iter || 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
     try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(j.iv) }, key, unb64(j.data)))); }
-    catch (e) { throw new Error('The team password doesn’t open it. Check it in ⋮ › Your actions.'); }
+    catch (e) { throw new Error('The team password doesn’t open it. Check it in Settings › BTC (the square at the top right).'); }
   }
   // ---------- shipping through btc-drop (2.10) ----------
   // Ship and Close Day lock the day with the team password (packLock: the same crypto as BTC's, kept in step by hand) and
@@ -865,7 +865,7 @@
     var shared = false;
     if (S.proj.demo) shared = 'demo';
     else {
-      try { if (await dropSend(body, name)) shared = 'drop'; else { if (!opt.auto) { closeSheet(); toast('Set up sending first: ⋮ › Connect to BTC (the key and team password).', true); } return; } }
+      try { if (await dropSend(body, name)) shared = 'drop'; else { if (!opt.auto) { closeSheet(); toast('Set up sending first: Settings › BTC (the square at the top right).', true); } return; } }
       catch (e0) {
         await kvSet('shipLater:' + S.proj.project.id, { days: Object.keys(pickDays), close: CL || null, at: new Date().toISOString(), why: e0.message }); S.waitSig = Object.keys(pickDays);
         if (!opt.auto) { closeSheet(); toast((navigator.onLine ? 'Couldn’t reach BTC (' + e0.message + ')' : 'No signal') + ': it goes by itself as soon as it can.', true); } return;
@@ -958,7 +958,7 @@
   }
   // The job from btc-drop (2.14): Build sends it locked with the team password to projects/<job hash>.btcpack, so a phone
   // with the key and password loads its job by itself, and keeps it up to date, with no file to pick.
-  async function takeProject(p, quiet) {
+  async function takeProject(p, quiet, from) {
     if (quiet && S.proj && !S.proj.demo && S.proj.project.id === p.project.id) {   // the same job, newer: people, areas, ITPs and clashes update; your days stay
       p.loadedAt = new Date().toISOString(); await kvSet('project', p); S.proj = p; if (S.view === 'days') renderDays(); return;
     }
@@ -968,30 +968,41 @@
     var me = await kvGet('me:' + p.project.id); S.me = me || null; S.loc = null; await kvSet('loc', null);
     await loadCx();
     closeSheet(); S.view = 'days'; render();
-    toast('Loaded ' + p.project.name + (p.made ? ' (from ' + dayLabel(p.made.slice(0, 10)) + ')' : '') + '.');
+    toast(from ? 'Moved to ' + p.project.name + ', the job BTC sends now. ' + from + '’s days stay on this phone (Settings › Job).' : 'Loaded ' + p.project.name + (p.made ? ' (from ' + dayLabel(p.made.slice(0, 10)) + ')' : '') + '.');
     if (!S.me) pickMe(); else packsLoad(true);
   }
+  // Which job the phone is on (2.29, Darath 2 Dec): the phone follows BTC. A job BTC sends that this phone hasn't seen
+  // before is a new job (a new project in BTC), so the phone moves to it by itself and says so; the old job's days stay on
+  // the phone. Otherwise it stays on the job picked by hand in Settings › Job, else the newest BTC sends. It looks each time
+  // the app opens or comes back (a minute apart at most), and Check now looks straight away.
   async function projSync(manual) {
-    var cfg = S.packCfg || (await kvGet('packs')) || {}; if (!cfg.key || !cfg.pass || !navigator.onLine) return;
-    if (!manual && S.proj && !S.proj.demo && Date.now() - (S.projAt || 0) < 10 * 60000) return;   // a job already here: look for a newer one every 10 minutes at most
+    var cfg = S.packCfg || (await kvGet('packs')) || {}; if (!cfg.key || !cfg.pass || !navigator.onLine) { if (manual) toast(!navigator.onLine ? 'No signal: try again when you have some.' : 'Connect to BTC first (Settings › BTC).', true); return; }
+    if (!manual && Date.now() - (S.projAt || 0) < 60000) return;
     S.projAt = Date.now();
     var H = { Authorization: 'Bearer ' + cfg.key, 'X-GitHub-Api-Version': '2022-11-28' }, base = 'https://api.github.com/repos/' + PACK_REPO + '/contents/';
     try {
       var r = await fetch(base + 'projects', { headers: Object.assign({ Accept: 'application/vnd.github+json' }, H), cache: 'no-store' });
-      if (r.status === 404) { if (manual) toast('No job from BTC yet: in Build, ⋮ › Phone project file… sends it.', true); return; }
-      if (!r.ok) return;
+      if (r.status === 404) { if (manual) toast('No job from BTC yet: opening the job in BTC’s Build sends it.', true); return; }
+      if (!r.ok) { if (manual) toast(r.status === 401 ? 'GitHub turned the key down: check it in Settings › BTC.' : 'GitHub answered ' + r.status + ': try again shortly.', true); return; }
       var list = (await r.json()).filter(function (f) { return f.type === 'file' && /\.btcpack$/.test(f.name); }), jobs = [];
       for (var i = 0; i < list.length; i++) {
         try { var rr = await fetch(base + list[i].path, { headers: Object.assign({ Accept: 'application/vnd.github.raw' }, H), cache: 'no-store' }); if (!rr.ok) continue; var p = await packUnlock(await rr.text(), cfg.pass); if (p && p.format === PFORMAT && p.project && p.project.id) jobs.push(p); } catch (e) { /* not ours, or an old password */ }
       }
+      jobs.sort(function (a, b) { return String(b.made || '').localeCompare(String(a.made || '')); });
+      S.jobsAll = jobs; S.jobsAt = Date.now();
       if (!jobs.length) { if (manual) toast('No job from BTC opens with this team password.', true); return; }
-      var cur = S.proj && !S.proj.demo ? jobs.filter(function (j) { return j.project.id === S.proj.project.id; })[0] : null;
-      if (cur) { if ((cur.made || '') > (S.proj.made || '')) await takeProject(cur, true); return; }
-      if (S.proj && !S.proj.demo && !manual) return;   // a job loaded by hand that BTC doesn't send: leave it
-      if (jobs.length === 1) await takeProject(jobs[0]);
-      else { S.jobsFound = jobs; sheet('<div class="grip"></div><h2>Which job?</h2><p>BTC sends these to your team.</p><div class="list">' + jobs.map(function (j, k) { return '<button type="button" data-job="' + k + '"><span class="lt"><b>' + esc(j.project.name) + '</b><span>' + (j.people || []).length + ' people · ' + (j.areas || []).length + ' areas</span></span></button>'; }).join('') + '</div>'); }
-    } catch (e) { /* no signal: next time */ }
+      var known = (await kvGet('jobsKnown')) || [], fresh = jobs.filter(function (j) { return known.indexOf(j.project.id) < 0; });
+      await kvSet('jobsKnown', jobs.map(function (j) { return j.project.id; }).concat(known.filter(function (id) { return !jobs.some(function (j) { return j.project.id === id; }); })));
+      var pin = await kvGet('jobPin'), byId = function (id) { return jobs.filter(function (j) { return j.project.id === id; })[0]; };
+      var want = fresh.length ? fresh[0] : (pin && byId(pin)) || jobs[0];
+      if (fresh.length) await kvSet('jobPin', null);
+      var cur = S.proj && !S.proj.demo ? S.proj : null;
+      if (cur && cur.project.id === want.project.id) { if ((want.made || '') > (cur.made || '')) await takeProject(want, true); else if (manual) toast('Up to date: ' + want.project.name + ', from BTC ' + whenLabel(want.made) + '.'); return; }
+      if (cur && !fresh.length && !manual && !byId(cur.project.id)) { /* a job loaded by hand that BTC doesn't send, and nothing new: leave it */ }
+      await takeProject(want, false, cur ? cur.project.name : '');
+    } catch (e) { if (manual) toast('Couldn’t reach BTC: try again when you have signal.', true); }
   }
+  var whenLabel = function (iso) { if (!iso) return '?'; var d = iso.slice(0, 10); return (d === today() ? 'today' : dayLabel(d)) + ', ' + hm(iso); };
   // the job's teams (2.15, from the project file): @all-m&e, @all-structures
   function teamByWord(w) { var k = String(w || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); return (S.proj && S.proj.teams || []).filter(function (t) { return t.id === k || String(t.name).toLowerCase().replace(/[^a-z0-9]+/g, '') === k; })[0] || null; }
   function pickMe() {
@@ -999,20 +1010,59 @@
     sheet('<div class="grip"></div><h2>Who are you?</h2><p>Your days go into your site diary in BTC. Pick yourself once on this phone.</p><div class="list">' +
       ps.map(function (p) { return '<button type="button" data-me="' + esc(p.handle) + '"><span class="lt"><b>' + esc(p.name) + '</b><span class="mono">@' + esc(p.handle) + '</span></span>' + (S.me && S.me.handle === p.handle ? '<span class="tag live">YOU</span>' : '') + '</button>'; }).join('') + '</div>');
   }
+  // Settings (2.29, Darath 2 Dec): you first, then the job from BTC, on site, BTC, help. No more files to load or ship:
+  // the job comes from BTC by itself, actions go straight away and Close Day sends the rest.
+  var SQ = ['#B58CF0', '#4FA3E0', '#5FC48F', '#E8A33D', '#E58C8C', '#6CC5C9', '#C9A86C', '#F28FB8', '#8FB3F2', '#D6E07A'];
+  function meColour(h) { h = String(h || ''); var n = 0; for (var i = 0; i < h.length; i++) n = (n * 31 + h.charCodeAt(i)) % 9973; return SQ[n % SQ.length]; }
+  function meSquare() {
+    var b = $('more'); if (!b) return;
+    var h = S.me && S.me.handle ? S.me.handle.slice(0, 3) : '';
+    b.textContent = h || '⋮'; b.classList.toggle('mesq', !!h); b.style.background = h ? meColour(h) : ''; b.setAttribute('aria-label', h ? 'You and settings: ' + S.me.name : 'Settings');
+  }
+  function row(act, title, sub, right) { return '<button type="button" data-act="' + act + '"><span class="lt"><b>' + title + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</span>' + (right || '<span class="chev" aria-hidden="true">›</span>') + '</button>'; }
+  var swHtml = function (on) { return '<span class="sw' + (on ? ' on' : '') + '" aria-hidden="true"></span>'; };
   function settings() {
-    var p = S.proj, made = p.made ? dayLabel(p.made.slice(0, 10)) : '', n = S.entries.length;
-    sheet('<div class="grip"></div><h2>' + esc(p.project.name) + '</h2>' +
-      '<div class="list">' + (p.demo ? '<button type="button" data-act="pkset"><span class="lt"><b>Connect to BTC</b><span>The key and team password: your job and your actions come by themselves</span></span></button>' : '') + '<button type="button" data-act="load"><span class="lt"><b>Load project…</b><span>' + (p.demo ? 'Or pick a job file by hand' : 'Project file from ' + esc(made || '?') + '. Pick a newer one when the job changes.') + '</span></span></button>' +
-      '<button type="button" data-act="sendnow"><span class="lt"><b>Send now, without closing</b><span>Part-way through the day: photos and actions reach BTC now</span></span></button>' +
-      '<button type="button" data-act="sigset"><span class="lt"><b>Your signature: ' + (S.sig ? 'set' : 'not set') + '</b><span>Draw it, or a photo of it on paper</span></span></button>' +
-      '<button type="button" data-act="me"><span class="lt"><b>You: ' + esc(S.me ? S.me.name : 'not picked') + '</b><span>Whose diary your days go into</span></span></button>' +
-      (p.demo ? '' : '<button type="button" data-act="pkset"><span class="lt"><b>Your actions: ' + (S.packCfg && S.packCfg.key ? 'on' : 'off') + '</b><span>Your open actions and chases from BTC</span></span></button>') +
-      (canCx() ? '<button type="button" data-act="cxset"><span class="lt"><b>Commissioning mode: ' + (S.cx ? 'on' : 'off') + '</b><span>' + (S.cx ? 'Forces and tag photos go to Commission' : 'For commissioning: forces to Commission, photos to the tag') + '</span></span></button>' : '') +
-      '<button type="button" data-act="wxset"><span class="lt"><b>Weather: ' + (wxOn() ? 'on' : 'off') + '</b><span>' + (wxOn() ? 'Forecast from MET Norway' + (siteLoc() ? '' : ' · set the site location') : 'Fill in each day’s weather from MET Norway') + '</span></span></button>' +
-      (p.demo ? '' : '<button type="button" data-act="demo"><span class="lt"><b>Try the demo</b><span>A made-up job to practise on. Your job’s lines stay on the phone.</span></span></button>') + '</div>' +
-      '<div class="sec">On this phone</div>' + (function () { var o = oldShipped(); return o.length ? '<div class="list"><button type="button" data-act="clearold"><span class="lt"><b>Free up space</b><span>Clear ' + o.length + ' line' + (o.length === 1 ? '' : 's') + ' in BTC, older than a month (' + (JSON.stringify(o).length / 1048576).toFixed(1) + ' MB). They’re safe in BTC.</span></span></button></div>' : ''; })() + '<p>' + n + ' line' + (n === 1 ? '' : 's') + ' for this job. Lines stay on this phone until you close the day; actions go to BTC straight away. Keep BTC Walk on your Home Screen (Safari › Share › Add to Home Screen) so the phone keeps them.</p>' +
-      '<div class="sec">How to write</div><p><b>plinth moved 25 mm ; shop drawing 25 mm shorter</b> is a clash (or use --). <b>@NH</b> makes it NH’s action; <b>P0</b> (works stopped) to <b>P3</b>, <b>fri</b>, <b>28-11</b> set priority and due. <b>lesson.</b> adds a lesson learnt. <b>@SBR 1</b> or <b>@ITP-06</b> tags where it is; <b>at SBR 1</b> on its own moves you there. Tap <b>LOG AS</b> to change the type.</p>' +
-      '<div class="sec">This app</div><div class="list"><button type="button" data-act="checkupd"><span class="lt"><b>BTC Walk ' + esc(VERSION) + '</b><span>' + (upd.seen && upd.seen !== VERSION ? 'Version ' + esc(upd.seen) + ' is out: tap to check again' : 'Check for an update') + '</span></span></button></div>');
+    var p = S.proj, n = S.entries.length, cfg = S.packCfg || {}, on = !!(cfg.key && cfg.pass), h = S.me && S.me.handle;
+    var areas = (p.areas || []).length, itps = (p.areas || []).reduce(function (t, a) { return t + (a.itps || []).length; }, 0), more = (S.jobsAll || []).length > 1;
+    sheet('<div class="grip"></div>' +
+      '<button type="button" class="st-me" data-act="me"><span class="st-sq" style="background:' + (h ? meColour(h) : '#2A3033') + '">' + esc(h ? h.slice(0, 3) : '?') + '</span><span class="lt"><b>' + esc(S.me ? S.me.name : 'Pick who you are') + '</b><span>' + (S.me ? 'Your days go into your Field Notes in BTC' : 'Tap to pick yourself once on this phone') + '</span></span><span class="chev" aria-hidden="true">›</span></button>' +
+      '<div class="st-sec">Job</div><div class="list">' +
+        (p.demo ? row('pkset', 'Connect to BTC', 'The key and team password: your job and actions come by themselves') + row('jobs', 'Demo job', 'A made-up job to practise on') :
+          row('jobs', esc(p.project.name), 'From BTC · updated ' + esc(whenLabel(p.made)) + ' · ' + areas + ' area' + (areas === 1 ? '' : 's') + ', ' + itps + ' ITP' + (itps === 1 ? '' : 's') + ', ' + (p.people || []).length + ' people' + (more ? ' · ' + S.jobsAll.length + ' jobs' : ''))) +
+      '</div>' +
+      '<div class="st-sec">You</div><div class="list">' +
+        row('sigset', 'Signature', S.sig ? 'On your sign-offs and Close Day' : 'Not set: draw it, or a photo of it on paper', S.sig ? '<img class="st-sig" src="' + S.sig + '" alt="">' : '') +
+      '</div>' +
+      '<div class="st-sec">On site</div><div class="list">' +
+        (canCx() ? row('cxset', 'Commissioning mode', S.cx ? 'Forces go to Commission, photos to the tag' : 'Forces to Commission, photos to the tag', swHtml(S.cx)) : '') +
+        row('wxset', 'Weather', wxOn() ? 'Forecast from MET Norway' + (siteLoc() ? '' : ' · set the site location') : 'Fill in each day’s weather from MET Norway', swHtml(wxOn())) +
+      '</div>' +
+      '<div class="st-sec">BTC</div><div class="list">' +
+        row('pkset', on ? 'Connected' : 'Not connected', on ? 'Your job and actions come from BTC; your lines go back' : 'Add the key and team password from whoever set up BTC', '<span class="st-dot' + (on ? ' on' : '') + '" aria-hidden="true"></span>') +
+      '</div>' +
+      '<div class="st-sec">Help</div><div class="list">' +
+        row('howto', 'How to write', 'Clashes, @people, priorities, places') +
+        (p.demo ? '' : row('demo', 'Try the demo', 'A made-up job to practise on; your job stays as it is')) +
+        (function () { var o = oldShipped(); return o.length ? row('clearold', 'Free up space', 'Clear ' + o.length + ' line' + (o.length === 1 ? '' : 's') + ' older than a month (' + (JSON.stringify(o).length / 1048576).toFixed(1) + ' MB): they’re safe in BTC') : ''; })() +
+        row('checkupd', 'BTC Walk ' + esc(VERSION), upd.seen && upd.seen !== VERSION ? 'Version ' + esc(upd.seen) + ' is out: tap to update' : 'Check for an update') +
+      '</div>' +
+      '<p class="st-foot">' + n + ' line' + (n === 1 ? '' : 's') + ' for this job on this phone. Keep BTC Walk on your Home Screen so the phone keeps them.</p>');
+  }
+  function jobsSheet() {
+    var jobs = S.jobsAll || [], p = S.proj;
+    sheet('<div class="grip"></div><h2>Job</h2><p>The phone follows the job BTC sends. A new job in BTC comes here by itself; pick another to switch back.</p>' +
+      (jobs.length ? '<div class="list">' + jobs.map(function (j, k) { var here = p && !p.demo && p.project.id === j.project.id; return '<button type="button" data-job="' + k + '"><span class="lt"><b>' + esc(j.project.name) + '</b><span>Updated ' + esc(whenLabel(j.made)) + ' · ' + (j.areas || []).length + ' areas · ' + (j.people || []).length + ' people</span></span>' + (here ? '<span class="tag live">HERE</span>' : '<span class="chev" aria-hidden="true">›</span>') + '</button>'; }).join('') + '</div>' : '<p>' + (S.packCfg && S.packCfg.key ? 'Looking for jobs from BTC…' : 'Connect to BTC first: Settings › BTC.') + '</p>') +
+      '<button type="button" class="btn primary" data-act="jobcheck" style="min-height:52px">Check now</button>');
+    if (!jobs.length && S.packCfg && S.packCfg.key) projSync(true).then(function () { if ((S.jobsAll || []).length) jobsSheet(); });
+  }
+  function howTo() {
+    sheet('<div class="grip"></div><h2>How to write</h2><div class="st-help">' +
+      '<p><b>plinth moved 25 mm ; shop drawing 25 mm shorter</b> is a clash (or use --).</p>' +
+      '<p><b>@NH</b> makes it NH’s action. <b>P0</b> (works stopped) to <b>P3</b>, <b>fri</b>, <b>28-11</b> set priority and due.</p>' +
+      '<p><b>lesson.</b> adds a lesson learnt.</p>' +
+      '<p><b>@SBR 1</b> or <b>@ITP-06</b> tags where it is; <b>at SBR 1</b> on its own moves you there.</p>' +
+      '<p>Tap <b>LOG AS</b> to change the type.</p>' +
+      '<p>Lines stay on this phone until you close the day; actions and clashes go to BTC straight away.</p></div>');
   }
   // Sheets rise from the bottom and slide away; drag one down to close it (1.3).
   var sheetT = null;
@@ -1424,7 +1474,7 @@
 
   // ---------- drawing ----------
   function render() {
-    $('proj').textContent = (S.proj.project.code || S.proj.project.name || '') + ' ▾';
+    $('proj').textContent = (S.proj.project.code || S.proj.project.name || '') + ' ▾'; meSquare();
     $('find').classList.toggle('on', S.view === 'findall');
     var was = S.shown; S.shown = S.view; document.body.classList.toggle('inday', S.view === 'day');   // 2.28: a day has one header
     if (S.view === 'day') renderDay(); else if (S.view === 'dayprint') renderDayPrint(); else if (S.view === 'findall') renderFindAll(); else if (S.view === 'evidence') renderEvidence(); else if (S.view === 'recap') renderRecap(); else renderDays();
@@ -1509,8 +1559,8 @@
       S.edit = e.id; S.photos = pics(e).slice(); S.as = e.type; renderDay(); var bx = $('box'); bx.focus(); return;
     }
     if (t.dataset.jump) { var j = S.entries.filter(function (x) { return x.id === t.dataset.jump; })[0]; if (!j) return; openDay(j.day); var el2 = document.querySelector('[data-e="' + j.id + '"]'); if (el2) { el2.scrollIntoView({ block: 'center' }); el2.classList.add('sel'); setTimeout(function () { el2.classList.remove('sel'); }, 1400); } return; }
-    if (t.dataset.me) { var pp = (S.proj.people || []).filter(function (x) { return x.handle === t.dataset.me; })[0]; S.me = { name: pp.name, handle: pp.handle }; await kvSet('me:' + S.proj.project.id, S.me); await loadCx(); closeSheet(); toast('You’re ' + pp.name + '.'); render(); S.pack = null; packsLoad(true); return; }
-    if (t.dataset.job != null) { var jb = (S.jobsFound || [])[+t.dataset.job]; S.jobsFound = null; if (jb) await takeProject(jb); return; }
+    if (t.dataset.me) { var pp = (S.proj.people || []).filter(function (x) { return x.handle === t.dataset.me; })[0]; S.me = { name: pp.name, handle: pp.handle }; await kvSet('me:' + S.proj.project.id, S.me); meSquare(); await loadCx(); closeSheet(); toast('You’re ' + pp.name + '.'); render(); S.pack = null; packsLoad(true); return; }
+    if (t.dataset.job != null) { var jb = (S.jobsAll || S.jobsFound || [])[+t.dataset.job]; S.jobsFound = null; if (jb) { await kvSet('jobPin', jb.project.id); if (S.proj && !S.proj.demo && S.proj.project.id === jb.project.id) { closeSheet(); return; } await takeProject(jb); } return; }
     if (t.dataset.filter) { S.filter = t.dataset.filter; renderFindAll(); return; }
     if (t.dataset.fix) { closeSheet(); var fx = S.entries.filter(function (x) { return x.id === t.dataset.fix; })[0]; openDay(fx.day); S.edit = fx.id; S.as = 'flowon'; renderDay(); var bb = $('box'); bb.value = (fx.raw || fx.text) + ' ; '; bb.focus(); reads(); return; }
     var act = t.dataset.act;
@@ -1536,6 +1586,9 @@
     else if (act === 'cxon') setCx(true);
     else if (act === 'cxoff') setCx(false);
     else if (act === 'pkset') packsSettings();
+    else if (act === 'jobs') { if (S.proj && S.proj.demo && !(S.packCfg && S.packCfg.key)) packsSettings(); else jobsSheet(); }
+    else if (act === 'jobcheck') { toast('Looking for your job in BTC…'); await projSync(true); if (sheetOpen()) jobsSheet(); }
+    else if (act === 'howto') howTo();
     else if (act === 'packall') { S.packAll = !S.packAll; renderDays(); }
     else if (act === 'pksave') {
       var c0 = (await kvGet('packs')) || {}, k0 = ($('pk-key') || {}).value || '', p0 = (($('pk-pass') || {}).value || '').trim();

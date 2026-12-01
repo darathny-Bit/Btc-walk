@@ -11,7 +11,7 @@ Open **https://darathny-bit.github.io/Btc-walk/** on the phone, then:
 
 Back (Android): closes a sheet, an edit or the day's search first, then goes from a day to the days; on the days it says "Press back again to leave". On iPhone (the Home Screen app), swipe from the left edge to the right for the same steps. Screens slide in and out, sheets rise and drag down to close, new lines animate in, and there's a short buzz on send and ship (Android). All of it switches off if the phone is set to reduce motion. The keyboard shrinks the app rather than pushing it up: the newest line stays just above the box.
 
-It opens on a made-up demo job. Load your job with ⋮ › **Load project…** and pick yourself.
+It opens on a made-up demo job. Tap the square at the top right › **Connect to BTC** (the key and team password): your job comes by itself, then pick yourself.
 
 ## Writing a line
 | You type | It's logged as |
@@ -67,8 +67,11 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 ## @all-m&e (2.15)
 `@all` is everyone in the job; `@all-m&e`, `@all-structures`, `@all-civil` (any team's name, letters and digits only) is everyone in that team. The project file carries the job's `teams: [{ id, name }]`; the line goes as `who: 'all-<team id>'` and BTC expands it. The @ list offers each team.
 
-## The job comes by itself (2.14)
-With the key and team password in (⋮ › Your actions; on the demo it's ⋮ › **Connect to BTC**, first in the list, 2.14.1), the phone looks in btc-drop's `projects/` folder, opens each `.btcpack` with the team password and loads the job it finds over the demo (several: it asks which), then asks who you are. Build sends it (`projects/<job hash>.btcpack`, the project file locked like a pack) when someone makes it (⋮ › Phone project file…) and by itself when anything in it changed; the phone checks for a newer one every 10 minutes at most when it opens, and takes it without touching your days. **Load project…** still works for a file, and now takes any file (an iPhone greys out `.btcproject` otherwise); the app checks it.
+## The job comes by itself (2.14, 2.29)
+With the key and team password in (Settings › BTC; Settings is the square with your initials at the top right, 2.29), the phone looks in btc-drop's `projects/` folder and opens each `.btcpack` with the team password. Build sends it (`projects/<job hash>.btcpack`, the project file locked like a pack) by itself when anything in it changed. **The phone follows BTC (2.29):** a job it hasn't seen before is a new job in BTC, so it moves there by itself and says so ("Moved to …"); the old job's days stay on the phone (`jobsKnown` in the phone's storage). Otherwise it stays on a job picked by hand in **Settings › Job** (`jobPin`), else the newest. It looks each time the app opens or comes back (a minute apart at most); **Check now** in Settings › Job looks straight away. A newer copy of the same job updates people, areas, ITPs and clashes without touching your days. There is no project file to load any more and no Send now: actions and clashes go straight away and Close Day sends the rest.
+
+## Settings (2.29)
+You first (your initials on a coloured square, the same square as in the top bar), then Job (from BTC, updated when, its areas, ITPs and people; tap for every job the team password opens), You (signature), On site (Commissioning mode, Weather, as switches), BTC (connected or not), Help (how to write, the demo, free up space, the version).
 
 ## The day as a timetable (2.28)
 
