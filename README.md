@@ -67,6 +67,10 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 ## @all-m&e (2.15)
 `@all` is everyone in the job; `@all-m&e`, `@all-structures`, `@all-civil` (any team's name, letters and digits only) is everyone in that team. The project file carries the job's `teams: [{ id, name }]`; the line goes as `who: 'all-<team id>'` and BTC expands it. The @ list offers each team.
 
+## Notifications (2.30)
+
+Your initials › Your actions › **Turn on notifications** (needs the Worker address and Cloudflare key above; Send through can stay GitHub only). This phone is then buzzed when you're given an action, nudged, or a P0 is raised for you. An action someone types on their phone for you (`@SR …`) buzzes you at once ("New from Alex Kerr" and the words); one given in BTC within a minute or two. The buzz carries nothing: the app (`sw.js`) wakes, unlocks what's new with the team password and writes the message, and never tells you the same action twice. On an iPhone, open BTC Walk from its Home Screen icon first (iOS 16.4 or later). Your actions also refresh every 30 seconds while Home is open, on GitHub too.
+
 ## Cloudflare, on trial (2.30)
 
 btc-drop can also run on Cloudflare, which is faster: your actions arrive within 30 seconds while the app is open, and BTC files what you send within seconds. Your initials (top right) › Your actions takes the **Worker address**, the **Cloudflare key** (both from BTC's Settings › Phone packs) and **Send through**: GitHub only, Both (trial) or Cloudflare only. Save tests the address and key first. On Both everything goes both ways, so GitHub carries on if Cloudflare doesn't; BTC files each file once. Files are locked with the team password exactly as before, so Cloudflare only sees scrambled files. The quiet 30-second look leaves the screen alone when nothing changed. Nothing about any job is in this repo: the address and key are typed in on the phone.
