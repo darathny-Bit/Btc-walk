@@ -1,6 +1,6 @@
 // BTC Walk: keeps the app's own files on the phone so it opens with no signal. Your lines live in the app's storage, not here.
-const CACHE = 'btc-walk-2.30';
-const FILES = ['./', 'index.html', 'app.js?v=41', 'styles.css?v=31', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png?v=2', 'icons/icon-512.png?v=2', 'icons/apple-touch-icon.png?v=2'];
+const CACHE = 'btc-walk-2.30.1';
+const FILES = ['./', 'index.html', 'app.js?v=42', 'styles.css?v=31', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png?v=2', 'icons/icon-512.png?v=2', 'icons/apple-touch-icon.png?v=2'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && !/-fonts$/.test(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
@@ -65,6 +65,7 @@ async function whatsNew() {
         const n = await unlock(await cf.get(f.path), cfg.pass);
         await kv('notesSeen', seen.concat(list.map((x) => x.path)).slice(-200)); list.forEach((x) => cf.del(x.path));
         const shownT = (await kv('pushTags')) || {}; shownT[tagOf(n.text)] = Date.now(); await kv('pushTags', shownT);   // so BTC's buzz for the same action doesn't repeat it
+        if (n.test) return { title: 'Test from BTC', body: n.text, tag: 'btc-test-' + Date.now() };
         return { title: (/^P0/i.test(n.prio || '') ? 'P0 · works stopped · ' : 'New from ') + (n.from || n.by || 'BTC'), body: n.text + (list.length > 1 ? '  (+' + (list.length - 1) + ' more)' : ''), tag: tagOf(n.text) };
       } catch (e) { /* an old password, or not ours */ }
     }

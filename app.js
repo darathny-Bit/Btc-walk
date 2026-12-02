@@ -5,7 +5,7 @@
    the phone follows the job BTC sends and moves to a new one by itself (2.29). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.30';
+  var VERSION = '2.30.1';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
@@ -649,6 +649,18 @@
       return true;
     } catch (e) { toast('Couldn’t turn notifications on: ' + ((e && e.message) || e) + '.', true); return false; }
   }
+  // a test buzz to this phone (2.30.1): the whole way round (the Worker, Apple or Google, the phone unlocking it) in seconds
+  async function pushTest() {
+    var cfg = S.packCfg || (await kvGet('packs')) || {};
+    if (!cfReady(cfg) || !cfg.pass || !S.me || !S.proj || S.proj.demo) { toast('Set up Your actions and turn notifications on first.', true); return; }
+    try {
+      var job = (await sha256hex('btc-job:' + S.proj.project.id)).slice(0, 16);
+      if (S.push && S.push.job !== job) await pushKeep();
+      var note = await packLock({ test: true, from: 'BTC', text: 'Test buzz: notifications work on this phone (' + hm(new Date().toISOString()) + ').', at: new Date().toISOString() }, cfg.pass);
+      var r = await cfDrop(cfg).buzz(job, S.me.handle, note);
+      toast(r && r.sent ? 'Sent. It should buzz in a few seconds (lock the phone or switch apps to see it).' : 'The Worker has no phone for you on this job: turn notifications off and on again.', !(r && r.sent));
+    } catch (e) { toast('Couldn’t send the test: ' + ((e && e.message) || e) + '.', true); }
+  }
   async function pushOff() {
     var cfg = S.packCfg || (await kvGet('packs')) || {};
     try { var reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) { if (cfReady(cfg) && S.push && S.push.job) { try { await cfDrop(cfg).sub(S.push.job, S.push.me, sub.toJSON(), true); } catch (e) { /* the Worker drops it when the phone says no */ } } await sub.unsubscribe(); } } catch (e) { /* off anyway */ }
@@ -923,6 +935,7 @@
       '<label class="fld"><span>Send through</span><select id="pk-route"><option value="github"' + (dropWay(c).route === 'github' ? ' selected' : '') + '>GitHub only</option><option value="both"' + (dropWay(c).route === 'both' ? ' selected' : '') + '>Both (trial)</option><option value="cf"' + (dropWay(c).route === 'cf' ? ' selected' : '') + '>Cloudflare only</option></select></label></div>' +
       // notifications (2.30): needs the Worker (address and key above), works even with Send through GitHub only
       '<p class="small" style="margin-top:14px"><b>Notifications</b>: ' + (S.push && S.push.on ? 'on for this phone. A new action for you, a nudge or a P0 buzzes it.' : 'buzz this phone when you’re given an action, nudged, or a P0 is raised.') + '</p>' +
+      (S.push && S.push.on ? '<button type="button" class="btn primary" data-act="pushtest" style="min-height:48px;width:100%;margin-bottom:8px">Send me a test buzz</button>' : '') +
       '<button type="button" class="btn" data-act="' + (S.push && S.push.on ? 'pushoff' : 'pushon') + '" style="min-height:48px;width:100%">' + (S.push && S.push.on ? 'Turn notifications off' : 'Turn on notifications') + '</button>' +
       (S.packErr ? '<p class="small" style="color:var(--flow)">' + esc(S.packErr) + '</p>' : S.pack ? '<p class="small">Last from BTC ' + esc(dayLabel((S.pack.made || '').slice(0, 10))) + ' ' + hm(S.pack.made) + '.</p>' : '') +
       '<button type="button" class="btn primary" data-act="pksave" style="min-height:52px">Save</button>');
@@ -1700,6 +1713,7 @@
     else if (act === 'pkset') packsSettings();
     else if (act === 'pushon') { if (await pushOn()) packsSettings(); }
     else if (act === 'pushoff') { await pushOff(); packsSettings(); }
+    else if (act === 'pushtest') { await pushTest(); }
     else if (act === 'jobs') { if (S.proj && S.proj.demo && !dropReady(S.packCfg)) packsSettings(); else jobsSheet(); }
     else if (act === 'jobcheck') { toast('Looking for your job in BTC…'); await projSync(true); if (sheetOpen()) jobsSheet(); }
     else if (act === 'howto') howTo();
