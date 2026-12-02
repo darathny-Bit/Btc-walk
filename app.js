@@ -5,7 +5,7 @@
    the phone follows the job BTC sends and moves to a new one by itself (2.29). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.29';
+  var VERSION = '2.30';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
@@ -589,17 +589,41 @@
     var data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
     return JSON.stringify({ btcpack: 1, kdf: 'PBKDF2-SHA256', iter: 310000, salt: b64(salt), iv: b64(iv), data: b64(data) });
   }
+  // btc-drop on Cloudflare (2.30, BTC 2.88): GitHub, Cloudflare or both while it's on trial. The same calls as BTC's
+  // BTC.dropRoute / BTC.cfDrop in its top bar, kept in step by hand. The Worker's address and key are typed in on the phone
+  // (Settings › BTC); nothing about any job is in this repo.
+  function dropWay(cfg) { cfg = cfg || {}; var ok = !!(cfg.cf && cfg.cf.url && cfg.cf.key), r = ok ? (cfg.route || 'both') : 'github'; return { gh: r !== 'cf' && !!cfg.key, cf: ok && r !== 'github', route: r }; }
+  function dropReady(cfg) { var w = dropWay(cfg); return !!(cfg && cfg.pass && (w.gh || w.cf)); }
+  function cfDrop(cfg) {
+    var c = (cfg && cfg.cf) || {}, base = String(c.url || '').trim().replace(/\/+$/, ''); if (base && !/^https?:\/\//i.test(base)) base = 'https://' + base;
+    var enc = function (p) { return String(p).split('/').map(encodeURIComponent).join('/'); };
+    var call = function (method, path, body) { return fetch(base + path, { method: method, headers: { Authorization: 'Bearer ' + c.key }, body: body, cache: 'no-store' }).then(function (r) { if (r.status === 401) throw new Error('Cloudflare turned the key down'); return r; }, function () { throw new Error('couldn’t reach Cloudflare'); }); };
+    var need = function (r) { if (!r.ok) throw new Error('Cloudflare answered ' + r.status); return r; };
+    return {
+      get: function (p) { return call('GET', '/o/' + enc(p)).then(function (r) { return r.status === 404 ? null : need(r).text(); }); },
+      put: function (p, text) { return call('PUT', '/o/' + enc(p), text).then(function (r) { need(r); return true; }); },
+      list: function (d) { return call('GET', '/l/' + enc(String(d).replace(/\/?$/, '/'))).then(function (r) { return need(r).json(); }); },
+      ping: function () { return call('GET', '/ping').then(function (r) { return need(r).json(); }); },
+    };
+  }
   async function dropSend(body, name) {
-    var cfg = S.packCfg || (await kvGet('packs')) || {};
-    if (!cfg.key || !cfg.pass || S.proj.demo) return false;
+    var cfg = S.packCfg || (await kvGet('packs')) || {}, way = dropWay(cfg);
+    if (!dropReady(cfg) || S.proj.demo) return false;
     if (!navigator.onLine) throw new Error('no signal');
-    var job = (await sha256hex('btc-job:' + S.proj.project.id)).slice(0, 16), locked = await packLock(body, cfg.pass);
-    var r = await fetch('https://api.github.com/repos/' + PACK_REPO + '/contents/inbox/' + job + '/' + encodeURIComponent(name) + '.lock', { method: 'PUT', cache: 'no-store',
-      headers: { Authorization: 'Bearer ' + cfg.key, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: 'ship', content: b64(new TextEncoder().encode(locked)) }) });
-    if (r.status === 401) throw new Error('GitHub turned the key down');
-    if (r.status === 403 || r.status === 404) throw new Error('the key can’t write to btc-drop (it needs Contents: read and write)');
-    if (!r.ok) throw new Error('GitHub answered ' + r.status);
+    var job = (await sha256hex('btc-job:' + S.proj.project.id)).slice(0, 16), locked = await packLock(body, cfg.pass), path = 'inbox/' + job + '/' + name + '.lock', ok = false, err = null;
+    if (way.cf) { try { await cfDrop(cfg).put(path, locked); ok = true; } catch (e) { err = e; } }   // Cloudflare first: BTC sees it within seconds
+    if (way.gh) {
+      try {
+        var r = await fetch('https://api.github.com/repos/' + PACK_REPO + '/contents/inbox/' + job + '/' + encodeURIComponent(name) + '.lock', { method: 'PUT', cache: 'no-store',
+          headers: { Authorization: 'Bearer ' + cfg.key, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: 'ship', content: b64(new TextEncoder().encode(locked)) }) });
+        if (r.status === 401) throw new Error('GitHub turned the key down');
+        if (r.status === 403 || r.status === 404) throw new Error('the key can’t write to btc-drop (it needs Contents: read and write)');
+        if (!r.ok) throw new Error('GitHub answered ' + r.status);
+        ok = true;
+      } catch (e) { err = err || e; }
+    }
+    if (!ok) throw err || new Error('not sent');
     return true;
   }
   async function packsLoad(quiet) {
@@ -610,20 +634,24 @@
     S.packDone = (await kvGet('packDone:' + S.proj.project.id)) || [];
     S.packSeen = (await kvGet('packSeen:' + S.proj.project.id)) || [];
     syncSoon(2000);   // anything left from no signal goes now
-    if (!cfg.key || !cfg.pass || !navigator.onLine) { if (S.view === 'days') renderDays(); return; }
+    if (!dropReady(cfg) || !navigator.onLine) { if (S.view === 'days') renderDays(); return; }
     try {
-      var job = (await sha256hex('btc-job:' + S.proj.project.id)).slice(0, 16);
-      var r = await fetch('https://api.github.com/repos/' + PACK_REPO + '/contents/packs/' + job + '/' + encodeURIComponent(S.me.handle) + '.btcpack', { headers: { Authorization: 'Bearer ' + cfg.key, Accept: 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28' }, cache: 'no-store' });
-      if (r.status === 404) throw new Error('No actions from BTC yet for @' + S.me.handle + ' (BTC sends them once Phone packs is set up there).');
-      if (r.status === 401) throw new Error('GitHub turned the key down (expired or cancelled?).');
-      if (!r.ok) throw new Error('GitHub answered ' + r.status + '.');
-      var pk = await packUnlock(await r.text(), cfg.pass);
+      var job = (await sha256hex('btc-job:' + S.proj.project.id)).slice(0, 16), way = dropWay(cfg), ppath = 'packs/' + job + '/' + S.me.handle + '.btcpack', text = null;
+      if (way.cf) { try { text = await cfDrop(cfg).get(ppath); } catch (e) { if (!way.gh) throw e; } }   // Cloudflare first (2.30), GitHub if it can't
+      if (text == null && way.gh) {
+        var r = await fetch('https://api.github.com/repos/' + PACK_REPO + '/contents/packs/' + job + '/' + encodeURIComponent(S.me.handle) + '.btcpack', { headers: { Authorization: 'Bearer ' + cfg.key, Accept: 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28' }, cache: 'no-store' });
+        if (r.status === 401) throw new Error('GitHub turned the key down (expired or cancelled?).');
+        if (r.ok) text = await r.text(); else if (r.status !== 404) throw new Error('GitHub answered ' + r.status + '.');
+      }
+      if (text == null) throw new Error('No actions from BTC yet for @' + S.me.handle + ' (BTC sends them once Phone packs is set up there).');
+      var pk = await packUnlock(text, cfg.pass), was = JSON.stringify(S.pack || null);
+      var same = was === JSON.stringify(pk) && !S.packErr;   // the 30-second look (2.30) leaves the screen alone when nothing changed
       S.pack = pk; S.packErr = ''; await kvSet('pack:' + S.proj.project.id, pk);
       // a tick BTC has now closed drops out of the to-send list
       var open = {}; (pk.actions || []).forEach(function (a) { open[a.id] = 1; });
       var keep = S.packDone.filter(function (d) { return !d.sent || open[d.id]; }); if (keep.length !== S.packDone.length) { S.packDone = keep; await kvSet('packDone:' + S.proj.project.id, keep); }
     } catch (e) { S.packErr = (e && e.message) || 'No signal'; if (!quiet) toast(S.packErr, true); }
-    if (S.view === 'days') renderDays();
+    if (S.view === 'days' && !(quiet && same)) renderDays();
   }
   function packList() { var done = {}; (S.packDone || []).forEach(function (d) { done[d.id] = 1; }); return ((S.pack && S.pack.actions) || []).filter(function (a) { return !done[a.id]; }); }
   // Ageing and NEW (2.12, the same as BTC's board): purple when given, brown at 7 days; NEW glows until you open it (2.22)
@@ -656,7 +684,7 @@
   function syncSoon(ms) { clearTimeout(syncT); syncT = setTimeout(syncActions, ms || 6500); }
   async function syncActions() {
     if (syncBusy || !S.proj || S.proj.demo || !S.me) return;
-    var cfg = S.packCfg || (await kvGet('packs')) || {}; if (!cfg.key || !cfg.pass || !navigator.onLine) return;
+    var cfg = S.packCfg || (await kvGet('packs')) || {}; if (!dropReady(cfg) || !navigator.onLine) return;
     var old = function (iso) { return Date.now() - new Date(iso) > 6000; }, later = false;
     var acts = S.entries.filter(function (e) { if ((e.type !== 'action' && !clashy(e.type)) || e.shipped || (e.synced && !(e.amendedAt && e.amendedAt > e.synced))) return false; if (!old(e.amendedAt || e.time)) { later = true; return false; } return true; });
     var dn = (S.packDone || []).filter(function (d) { if (d.sent) return false; if (!old(d.at)) { later = true; return false; } return true; });
@@ -814,13 +842,18 @@
       (list.length ? '<div class="pas">' + show.map(row).join('') + (list.length > 4 ? '<button type="button" class="pa-more" data-act="packall">' + (S.packAll ? 'Show fewer' : 'All ' + list.length) + '</button>' : '') + '</div>' : S.pack ? '<div class="allclear"><div><b>Nothing open</b><span>No actions or chases for you in BTC.</span></div></div>' : '') +
       (list.length && hintLeft() ? '<div class="pa-hint">Tap to open · swipe right: done · left: pass on</div>' : '') +
       (function () { var w = (S.packDone || []).filter(function (d) { return !d.sent; }), nd = w.filter(function (d) { return !d.to; }).length, np = w.length - nd;
-        return w.length ? '<div class="bar-info">' + [nd ? nd + ' done' : '', np ? np + ' passed on' : ''].filter(Boolean).join(', ') + ' here · ' + ((S.packCfg || {}).key ? 'goes to BTC as soon as there’s signal' : 'goes to BTC when you close the day') + '</div>' : ''; })();
+        return w.length ? '<div class="bar-info">' + [nd ? nd + ' done' : '', np ? np + ' passed on' : ''].filter(Boolean).join(', ') + ' here · ' + (dropReady(S.packCfg) ? 'goes to BTC as soon as there’s signal' : 'goes to BTC when you close the day') + '</div>' : ''; })();
   }
   function packsSettings() {
     var c = S.packCfg || {};
     sheet('<div class="grip"></div><h2>' + (S.proj && S.proj.demo ? 'Connect to BTC' : 'Your actions') + '</h2><p>Your job, your open actions and chases come from BTC by themselves, locked with the team password. Get the key and the password from whoever set up Phone packs in BTC (once).</p>' +
       '<div class="list"><label class="fld"><span>GitHub key</span><input type="password" id="pk-key" autocomplete="off" placeholder="' + (c.key ? '•••• saved' : 'github_pat_…') + '"></label>' +
       '<label class="fld"><span>Team password</span><input type="text" id="pk-pass" autocomplete="off" autocapitalize="off" value="' + esc(c.pass || '') + '" placeholder="four words"></label></div>' +
+      // Cloudflare (2.30): the faster way, on trial beside GitHub
+      '<p class="small" style="margin-top:14px"><b>Cloudflare (trial)</b>: the faster way. The Worker address and Cloudflare key from BTC’s Settings › Phone packs. Both sends everything both ways, so GitHub carries on if Cloudflare doesn’t.</p>' +
+      '<div class="list"><label class="fld"><span>Worker address</span><input type="text" id="pk-cfurl" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc((c.cf && c.cf.url) || '') + '" placeholder="btc-drop….workers.dev"></label>' +
+      '<label class="fld"><span>Cloudflare key</span><input type="password" id="pk-cfkey" autocomplete="off" placeholder="' + (c.cf && c.cf.key ? '•••• saved' : 'from BTC') + '"></label>' +
+      '<label class="fld"><span>Send through</span><select id="pk-route"><option value="github"' + (dropWay(c).route === 'github' ? ' selected' : '') + '>GitHub only</option><option value="both"' + (dropWay(c).route === 'both' ? ' selected' : '') + '>Both (trial)</option><option value="cf"' + (dropWay(c).route === 'cf' ? ' selected' : '') + '>Cloudflare only</option></select></label></div>' +
       (S.packErr ? '<p class="small" style="color:var(--flow)">' + esc(S.packErr) + '</p>' : S.pack ? '<p class="small">Last from BTC ' + esc(dayLabel((S.pack.made || '').slice(0, 10))) + ' ' + hm(S.pack.made) + '.</p>' : '') +
       '<button type="button" class="btn primary" data-act="pksave" style="min-height:52px">Save</button>');
   }
@@ -976,17 +1009,26 @@
   // the phone. Otherwise it stays on the job picked by hand in Settings › Job, else the newest BTC sends. It looks each time
   // the app opens or comes back (a minute apart at most), and Check now looks straight away.
   async function projSync(manual) {
-    var cfg = S.packCfg || (await kvGet('packs')) || {}; if (!cfg.key || !cfg.pass || !navigator.onLine) { if (manual) toast(!navigator.onLine ? 'No signal: try again when you have some.' : 'Connect to BTC first (Settings › BTC).', true); return; }
+    var cfg = S.packCfg || (await kvGet('packs')) || {}; if (!dropReady(cfg) || !navigator.onLine) { if (manual) toast(!navigator.onLine ? 'No signal: try again when you have some.' : 'Connect to BTC first (Settings › BTC).', true); return; }
     if (!manual && Date.now() - (S.projAt || 0) < 60000) return;
     S.projAt = Date.now();
     var H = { Authorization: 'Bearer ' + cfg.key, 'X-GitHub-Api-Version': '2022-11-28' }, base = 'https://api.github.com/repos/' + PACK_REPO + '/contents/';
     try {
+      var way = dropWay(cfg), jobs = [], done = false;
+      if (way.cf) {   // Cloudflare first (2.30); GitHub if it can't
+        try { var cd = cfDrop(cfg), cl = (await cd.list('projects')).filter(function (f) { return /\.btcpack$/.test(f.name); });
+          for (var c = 0; c < cl.length; c++) { try { var ct = await cd.get(cl[c].path); if (ct == null) continue; var cp = await packUnlock(ct, cfg.pass); if (cp && cp.format === PFORMAT && cp.project && cp.project.id) jobs.push(cp); } catch (e) { /* not ours, or an old password */ } }
+          done = jobs.length > 0 || !way.gh;
+        } catch (e) { if (!way.gh) throw e; }
+      }
+      if (!done) {
       var r = await fetch(base + 'projects', { headers: Object.assign({ Accept: 'application/vnd.github+json' }, H), cache: 'no-store' });
       if (r.status === 404) { if (manual) toast('No job from BTC yet: opening the job in BTC’s Build sends it.', true); return; }
       if (!r.ok) { if (manual) toast(r.status === 401 ? 'GitHub turned the key down: check it in Settings › BTC.' : 'GitHub answered ' + r.status + ': try again shortly.', true); return; }
-      var list = (await r.json()).filter(function (f) { return f.type === 'file' && /\.btcpack$/.test(f.name); }), jobs = [];
+      var list = (await r.json()).filter(function (f) { return f.type === 'file' && /\.btcpack$/.test(f.name); });
       for (var i = 0; i < list.length; i++) {
         try { var rr = await fetch(base + list[i].path, { headers: Object.assign({ Accept: 'application/vnd.github.raw' }, H), cache: 'no-store' }); if (!rr.ok) continue; var p = await packUnlock(await rr.text(), cfg.pass); if (p && p.format === PFORMAT && p.project && p.project.id) jobs.push(p); } catch (e) { /* not ours, or an old password */ }
+      }
       }
       jobs.sort(function (a, b) { return String(b.made || '').localeCompare(String(a.made || '')); });
       S.jobsAll = jobs; S.jobsAt = Date.now();
@@ -1022,7 +1064,7 @@
   function row(act, title, sub, right) { return '<button type="button" data-act="' + act + '"><span class="lt"><b>' + title + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</span>' + (right || '<span class="chev" aria-hidden="true">›</span>') + '</button>'; }
   var swHtml = function (on) { return '<span class="sw' + (on ? ' on' : '') + '" aria-hidden="true"></span>'; };
   function settings() {
-    var p = S.proj, n = S.entries.length, cfg = S.packCfg || {}, on = !!(cfg.key && cfg.pass), h = S.me && S.me.handle;
+    var p = S.proj, n = S.entries.length, cfg = S.packCfg || {}, on = dropReady(cfg), h = S.me && S.me.handle;
     var areas = (p.areas || []).length, itps = (p.areas || []).reduce(function (t, a) { return t + (a.itps || []).length; }, 0), more = (S.jobsAll || []).length > 1;
     sheet('<div class="grip"></div>' +
       '<button type="button" class="st-me" data-act="me"><span class="st-sq" style="background:' + (h ? meColour(h) : '#2A3033') + '">' + esc(h ? h.slice(0, 3) : '?') + '</span><span class="lt"><b>' + esc(S.me ? S.me.name : 'Pick who you are') + '</b><span>' + (S.me ? 'Your days go into your Field Notes in BTC' : 'Tap to pick yourself once on this phone') + '</span></span><span class="chev" aria-hidden="true">›</span></button>' +
@@ -1586,14 +1628,19 @@
     else if (act === 'cxon') setCx(true);
     else if (act === 'cxoff') setCx(false);
     else if (act === 'pkset') packsSettings();
-    else if (act === 'jobs') { if (S.proj && S.proj.demo && !(S.packCfg && S.packCfg.key)) packsSettings(); else jobsSheet(); }
+    else if (act === 'jobs') { if (S.proj && S.proj.demo && !dropReady(S.packCfg)) packsSettings(); else jobsSheet(); }
     else if (act === 'jobcheck') { toast('Looking for your job in BTC…'); await projSync(true); if (sheetOpen()) jobsSheet(); }
     else if (act === 'howto') howTo();
     else if (act === 'packall') { S.packAll = !S.packAll; renderDays(); }
     else if (act === 'pksave') {
       var c0 = (await kvGet('packs')) || {}, k0 = ($('pk-key') || {}).value || '', p0 = (($('pk-pass') || {}).value || '').trim();
       k0 = k0.trim(); if (k0) { if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(k0)) { toast('That doesn’t look like a GitHub key (github_pat_…).', true); return; } c0.key = k0; }
-      if (!c0.key || !p0) { toast('Both the key and the team password are needed.', true); return; }
+      var cu0 = (($('pk-cfurl') || {}).value || '').trim(), ck0 = (($('pk-cfkey') || {}).value || '').trim(), rt0 = ($('pk-route') || {}).value || 'github';
+      c0.cf = c0.cf || {}; c0.cf.url = cu0; if (ck0) c0.cf.key = ck0; c0.route = rt0;
+      if (rt0 !== 'github' && !(c0.cf.url && c0.cf.key)) { toast('Put in the Worker address and the Cloudflare key, or send through GitHub only.', true); return; }
+      if (rt0 !== 'cf' && !c0.key) { toast('This needs the GitHub key too (or pick Cloudflare only).', true); return; }
+      if (!p0) { toast('The team password is needed.', true); return; }
+      if (rt0 !== 'github') { try { await cfDrop(c0).ping(); } catch (e) { toast('Cloudflare: ' + e.message + '. Check the address and key.', true); return; } }
       c0.pass = p0; await kvSet('packs', c0); S.packCfg = c0; closeSheet(); toast('Getting your job from BTC…'); await projSync(true); if (!S.me || S.proj.demo) return; await packsLoad(false); if (S.pack && !S.packErr) toast(packList().length + ' open for you');
     }
     else if (act === 'wxon') { S.wx = Object.assign(S.wx || {}, { on: true, acceptedAt: new Date().toISOString() }); await kvSet('wx', S.wx); wxSettings(); if (!siteLoc()) toast('Now set the site location: tap “Use where this phone is now” on site.'); else wxFetch(true); }
@@ -1743,6 +1790,7 @@
   }
   setTimeout(function () { wingsCheck(false); }, 2500);
   setInterval(function () { if (document.visibilityState === 'visible') wingsCheck(false); }, 60000);
+  setInterval(function () { if (document.visibilityState === 'visible' && dropWay(S.packCfg).cf && navigator.onLine) packsLoad(true); }, 30000);   // Cloudflare: your actions within 30 s while open (2.30)
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { checkUpdate(); wxFetch(); packsLoad(true); shipLater(); wingsCheck(false); } });
   setInterval(function () { if (document.visibilityState === 'visible') checkUpdate(); }, 600000);
 
