@@ -106,6 +106,20 @@ With the key and team password in (Settings › BTC; Settings is the square with
 ## Settings (2.29)
 You first (your initials on a coloured square, the same square as in the top bar), then Job (from BTC, updated when, its areas, ITPs and people; tap for every job the team password opens), You (signature), On site (Commissioning mode, Weather, as switches), BTC (connected or not), Help (how to write, the demo, free up space, the version).
 
+## Polished on every phone (2.30)
+
+A test agent, `tools/testPhoneWorkflows.mjs`, uses BTC Walk like an engineer on site, on an iPhone SE, an iPhone 15, a Pro Max, a Galaxy A and a Pixel 7: Home and Your actions (open, swipe done, Undo, pass on), Settings and each page in it, writing a day with the keyboard up (a note, an action with its chips, a clash, the @ list, an ITP line with three photos), editing and deleting with Undo, the photo viewer, searching, the day's page, the week, Evidence, closing a day with a signature, a P0 and Commissioning mode. At every step it flags words out of their box or cut off, text covered by something, text too faint or too small, buttons too small for a thumb, words against the screen edge, too many bright things on a screen, sheets off the screen and script errors, and keeps a screenshot of the whole screen (`/tmp/testPhoneWorkflows/<phone>/`). Run it after any change to how the app looks: `node tools/testPhoneWorkflows.mjs` with the folder served on port 8767.
+
+What it found and 2.30 fixed:
+- **Undo never covers what you logged.** The pill sits just above the box and its chips (on Home, above the buttons), and the day's lines make room under it.
+- **Close Day:** your name and title sit properly beside the signature (no more "Sam RiversCommissioning Manager" or a cut-off Change), and Reviewer is a dark drop-down, not a white box.
+- **Your signature** is drawn on a dark pad in light ink, and shows that way on the phone; what's saved and printed is still dark ink on paper.
+- **Connect to BTC:** the key and password boxes run the full width, labels on the left.
+- **Search every day** reads like the day: the line, then what kind it is in words (Note, Clash, @AK Action, ITP-06 3.2) instead of a dot.
+- Bigger targets: Undo, LOG AS and the chips reach 40 px or more. Hour marks and "none yet" are easier to read; no text under 11 px.
+- Rows of chips that scroll sideways fade at the edge, so it's plain there's more.
+- Commissioning mode shows the green band only (the CX chip said it twice); tap the band to switch back.
+
 ## The day as a timetable (2.28)
 
 A day has one header: ← the day ("Today, Sun 29 Nov", with Live or Closed, where you were and how many lines), search, and ⋮ (Compile this day, Settings). The app bar steps aside in a day; the job and the search of every day are on Home. The totals are filters: **All**, then each kind the day has; sending a line goes back to All. Lines read like a timetable: the time in its own column down one line, the words unboxed and bigger, and what kind it is in plain words underneath (Note, Clash, @AK Action, ITP-06 3.2). A faint hour mark sits between hours, and on today a lime **Now** line under the last one says where your next line lands.

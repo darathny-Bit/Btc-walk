@@ -69,8 +69,21 @@
     var t = $('toast'); toastUndo = undo || null;
     t.innerHTML = '<span class="tt">' + esc(msg) + '</span>' + (undo ? '<button type="button" class="tu" data-act="undo">' + esc(undo.label || 'Undo') + '</button>' : '');
     t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; void t.offsetWidth; t.classList.add('pop'); clearTimeout(toastT);
-    toastT = setTimeout(function () { t.hidden = true; toastUndo = null; }, bad ? 5000 : undo ? (undo.ms || 4000) : 2400);
+    toastPlace();
+    toastT = setTimeout(function () { hideToast(); toastUndo = null; }, bad ? 5000 : undo ? (undo.ms || 4000) : 2400);
   }
+  // 2.30: the pill sits just above the buttons at the foot (on a day, above the box and its chips), and a day's lines make
+  // room under it, so it never covers the line you just logged.
+  function toastPlace() {
+    var t = $('toast'); if (!t) return;
+    var a = t.hidden || sheetOpen() ? null : S.view === 'day' ? document.querySelector('.comp') : main.querySelector('.foot');
+    t.style.bottom = a ? Math.round(innerHeight - a.getBoundingClientRect().top + 10) + 'px' : '';
+    var c = $('chat'); if (!c) return;
+    if (a && S.view === 'day') { var was = c.scrollHeight - c.scrollTop - c.clientHeight < 40; c.style.paddingBottom = (t.offsetHeight + 18) + 'px'; if (was) c.scrollTop = c.scrollHeight; }
+    else c.style.paddingBottom = '';
+  }
+  window.addEventListener('resize', function () { toastPlace(); requestAnimationFrame(toastPlace); setTimeout(toastPlace, 250); });   // the keyboard up or down
+  function hideToast() { var t = $('toast'); t.hidden = true; toastPlace(); }
   function uid() { return (S.me ? S.me.handle : 'X') + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7); }
 
   // ---------- reading a line ----------
@@ -416,6 +429,7 @@
     // keyboard up or down: the chat gets shorter or taller; if you were at the newest line, stay there (1.1)
     S.stick = !q; chat.onscroll = function () { S.stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40; };
     if (window.ResizeObserver) new ResizeObserver(function () { if (S.stick) chat.scrollTop = chat.scrollHeight; }).observe(chat);
+    toastPlace();
     if (!q) wxBlock(d, es).then(function (h) { var sl = $('wxslot'); if (sl && S.view === 'day' && S.day === d) { var was = chat.scrollHeight - chat.scrollTop; sl.innerHTML = h; if (S.stick) chat.scrollTop = chat.scrollHeight; } });
     sync();
   }
@@ -560,10 +574,10 @@
       '<div class="scroll"><div class="pad" style="gap:0">' + (q || f !== 'all' ? '<div class="kick" style="padding-bottom:6px">' + es.length + ' line' + (es.length === 1 ? '' : 's') + ' on ' + days.length + ' day' + (days.length === 1 ? '' : 's') + '</div>' : '') +
       days.map(function (d) {
         return '<div class="res-day">' + (d === today() ? 'Today · ' : '') + esc(dayLabel(d)) + (d !== today() && !closedDay(d) ? ' <span class="tag" style="color:var(--flow-ink)">Open</span>' : '') + '</div>' + byDay[d].map(function (e) {
-          var dot = e.type === 'flowon' ? 'dot-f' : e.type === 'force' ? 'dot-x' : e.type === 'tagphoto' ? 'dot-t' : e.type === 'action' ? 'dot-a' : e.type === 'itp' ? 'dot-i' : 'dot-n', hlq = q && q.charAt(0) !== '@' ? q : '';
+          var hlq = q && q.charAt(0) !== '@' ? q : '';
           var mk = function (s) { s = esc(s); if (!hlq) return s; return s.replace(new RegExp('(' + esc(hlq.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) + ')', 'ig'), '<mark>$1</mark>'); };
           var where = e.itp ? (e.area || (e.line ? '' : e.itp)) : e.area || e.tag || '';
-          return '<button type="button" class="res" data-jump="' + esc(e.id) + '"><span class="tm">' + hm(e.time) + '</span><span style="display:flex;flex-direction:column;gap:3px"><span style="font-size:15px"><span class="' + dot + '">●</span> ' + mk(e.text) + (e.action ? ' <b>→ ' + mk(e.action) + '</b>' : '') + (e.who ? ' @' + esc(e.who) : '') + '</span>' + (where || pics(e).length ? '<span class="e-m">' + esc(where) + (pics(e).length ? (where ? ' · ' : '') + '▣ ' + pics(e).length + ' photo' + (pics(e).length === 1 ? '' : 's') : '') + '</span>' : '') + '</span></button>';
+          return '<button type="button" class="res" data-jump="' + esc(e.id) + '"><span class="tm">' + hm(e.time) + '</span><span style="display:flex;flex-direction:column;gap:4px"><span class="rt">' + mk(e.text) + (e.action ? ' <b>→ ' + mk(e.action) + '</b>' : '') + '</span><span class="e-m"><span class="rk ' + esc(e.type) + '">' + (e.type === 'itp' ? itpHead(e) : e.type === 'action' ? (e.who ? esc(whoTxt(e.who)) + ' ' : '') + 'Action' : esc(TYPE[e.type] || 'Note')) + '</span>' + (where ? ' · ' + esc(where) : '') + (pics(e).length ? ' · ' + pics(e).length + ' photo' + (pics(e).length === 1 ? '' : 's') : '') + '</span></span></button>';
         }).join('');
       }).join('') + (!days.length ? '<div class="empty">' + (q ? 'Nothing matches “' + esc(S.findAll) + '”.' : 'Type to search every day. <b>clashes</b>, <b>actions</b> or <b>@NH</b> work too.') + '</div>' : '') + '</div></div>';
     sync();
@@ -1812,7 +1826,7 @@
     if (S.view === 'day') renderDay();  else if (S.view === 'dayprint') renderDayPrint(); else if (S.view === 'findall') renderFindAll(); else if (S.view === 'evidence') renderEvidence(); else if (S.view === 'recap') renderRecap(); else renderDays();
     if (was && was !== S.view) slide(S.view === 'days' || (S.view === 'day' && was === 'dayprint') ? 'back' : 'fwd');
     stretchable();
-    sync();
+    sync(); toastPlace();
   }
   // Motion (1.3): a screen slides in from the right going in, from the left coming back; quick, no bounce, and none at
   // all if the phone asks for reduced motion. A short buzz on send and ship (Android; iPhone doesn't let web apps buzz).
@@ -1914,7 +1928,7 @@
     else if (act === 'shareev') shareEvidence();
     else if (act === 'vclose') history.back();
     else if (act === 'vprev' || act === 'vnext') { var nn = (S.evPhotos || []).length; if (nn) viewer((S.viewAt + (act === 'vnext' ? 1 : nn - 1)) % nn); }
-    else if (act === 'undo') { var u = toastUndo; toastUndo = null; $('toast').hidden = true; if (u) { await u.fn(); toast('Undone'); } }
+    else if (act === 'undo') { var u = toastUndo; toastUndo = null; hideToast(); if (u) { await u.fn(); toast('Undone'); } }
     else if (act === 'closesheet') closeSheet();
     else if (act === 'clearold') clearOld();
     else if (act === 'wxdetail') wxDetail();
@@ -2159,5 +2173,5 @@
     var fit = function () { var v = window.visualViewport; document.body.style.height = v.height + 'px'; document.body.style.transform = v.offsetTop ? 'translateY(' + v.offsetTop + 'px)' : ''; };
     window.visualViewport.addEventListener('resize', fit); window.visualViewport.addEventListener('scroll', fit); fit();
   }
-  window.BTCWalk = { parse: parse, state: S, version: VERSION, loadProjectFile: loadProjectFile, wings: wingsCheck, wingsPick: wingsPick, _t: { inspWarm: inspWarm, render: render, kvSet: kvSet, kvGet: kvGet, readReply: readReply, sizeOf: sizeOf } };
+  window.BTCWalk = { parse: parse, state: S, version: VERSION, render: function () { render(); }, loadProjectFile: loadProjectFile, wings: wingsCheck, wingsPick: wingsPick, _t: { inspWarm: inspWarm, render: render, kvSet: kvSet, kvGet: kvGet, readReply: readReply, sizeOf: sizeOf } };
 })();
