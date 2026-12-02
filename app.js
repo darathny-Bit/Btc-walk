@@ -506,7 +506,7 @@
       if (e && e.shippedAt && !e.was) { e.was = e.raw || e.text; e.wasType = e.type; }   // amended after shipping (2.1): BTC prints the original too
       if (e && e.shippedAt) e.amendedAt = new Date().toISOString();
       if (e) { Object.assign(e, { wx: p.wx, crew: p.crew, lost: p.lost }); Object.assign(e, { raw: raw, type: type, line: p.line, text: p.text || '', action: p.action, who: p.who, party: p.party || '', dir: p.dir || '', priority: p.priority, due: p.due, notFound: p.notFound, edited: true, shipped: false, synced: false, there: !!p.there }, p.there ? { area: p.area, itp: p.itp, tag: p.tag } : {}); e.photos = S.photos.slice(); delete e.photo; await putEntry(e); }
-      S.edit = null; S.photos = []; S.as = null; S.lastEdit = Date.now(); if (e && e.synced && (e.type === 'action' || clashy(e.type))) syncSoon(6500); renderDay(); toast(e && closedDay(e.day) ? 'Saved. It goes to BTC by itself.' : 'Saved'); return;
+      S.edit = null; S.photos = []; S.as = null; S.lastEdit = Date.now(); if (e && (e.type === 'action' || clashy(e.type))) syncSoon(6500);   // 2.31: the save marks it unsent first, so don't ask whether it went renderDay(); toast(e && closedDay(e.day) ? 'Saved. It goes to BTC by itself.' : 'Saved'); return;
     }
     if (type === 'itp' && p.itp && p.line) { S.lastLine = { itp: p.itp, line: p.line }; kvSet('lastLine:' + S.proj.project.id, S.lastLine); }
     var en = { id: uid(), proj: S.proj.project.id, day: S.day, time: now, raw: raw, type: type, line: p.line, text: p.text || '', action: p.action, who: p.who, party: p.party || '', dir: p.dir || '', area: p.there ? p.area : where.area || '', itp: p.there ? p.itp : where.itp || '', tag: p.there ? p.tag : where.tag || '',
@@ -767,6 +767,12 @@
   // goes again. Everything else, ITP evidence included, waits for Close Day.
   var syncT = null, syncBusy = false;
   function syncSoon(ms) { clearTimeout(syncT); syncT = setTimeout(syncActions, ms || 6500); }
+  // An action's photos go with it straight away (2.31): BTC opens the card with them. Once they've gone, Close Day sends
+  // the line without them (picsSent: how many BTC already has), so btc-drop carries each photo once. Clashes and forces
+  // still send theirs with the day.
+  function sentPics(e) { return e.type === 'action' && !!picSig(e) && e.picsSent === picSig(e); }
+  function picSig(e) { var p = pics(e); return p.length ? p.length + ':' + p.map(function (x) { return String(x).length; }).join(',') : ''; }
+  function actPics(e) { return e.type === 'action' && !!picSig(e) && e.picsSent !== picSig(e); }
   async function syncActions() {
     if (syncBusy || !S.proj || S.proj.demo || !S.me) return;
     var cfg = S.packCfg || (await kvGet('packs')) || {}; if (!dropReady(cfg) || !navigator.onLine) return;
@@ -778,7 +784,7 @@
     if (!acts.length && !dn.length && !sn.length) return;
     var body = { format: FORMAT, v: 1, kind: 'actions', project: { id: S.proj.project.id, code: S.proj.project.code, name: S.proj.project.name }, shippedBy: { name: S.me.name, handle: S.me.handle }, shippedAt: new Date().toISOString(), app: 'BTC Walk ' + VERSION,
       walks: [], removed: [], closures: [],
-      entries: acts.map(function (e) { return { id: e.id, day: e.day, time: e.time, type: e.type, raw: e.raw, text: e.text, action: e.action, who: e.who, party: e.party || '', dir: e.dir || '', area: e.area, itp: e.itp, line: e.line || '', tag: e.tag, location: e.location, priority: e.priority, due: e.due, photos: [], edited: e.edited, was: e.was, amendedAt: e.amendedAt, cx: e.cx || undefined }; }) };
+      entries: acts.map(function (e) { return { id: e.id, day: e.day, time: e.time, type: e.type, raw: e.raw, text: e.text, action: e.action, who: e.who, party: e.party || '', dir: e.dir || '', area: e.area, itp: e.itp, line: e.line || '', tag: e.tag, location: e.location, priority: e.priority, due: e.due, photos: actPics(e) ? pics(e) : [], picsSent: !actPics(e) && e.picsSent && e.picsSent === picSig(e) ? pics(e).length : undefined, edited: e.edited, was: e.was, amendedAt: e.amendedAt, cx: e.cx || undefined }; }) };
     var d1 = dn.filter(function (d) { return !d.to; }), d2 = dn.filter(function (d) { return d.to; });
     if (d1.length) body.actionsDone = d1.map(function (d) { return { id: d.id, file: d.file, at: d.at, p0: d.p0 }; });
     if (d2.length) body.actionsPassed = d2.map(function (d) { return { id: d.id, file: d.file, at: d.at, to: d.to }; });
@@ -790,7 +796,7 @@
       if (!(await dropSend(body, name))) return;
       buzzFor(newActs).catch(function () {});   // their phones, straight away (2.30)
       var at = new Date().toISOString(), ids = {}; dn.forEach(function (d) { ids[d.id + '|' + d.at] = 1; });
-      for (var i = 0; i < acts.length; i++) { acts[i].synced = at; await putEntry(acts[i]); }
+      for (var i = 0; i < acts.length; i++) { acts[i].synced = at; if (actPics(acts[i])) acts[i].picsSent = picSig(acts[i]); await putEntry(acts[i]); }
       S.packDone = (S.packDone || []).map(function (d) { return ids[d.id + '|' + d.at] ? Object.assign({}, d, { sent: at }) : d; }); await kvSet('packDone:' + S.proj.project.id, S.packDone);
       var sids = {}; sn.forEach(function (s) { sids[s.id + '|' + s.at] = 1; });
       S.packSeen = (S.packSeen || []).map(function (s) { return sids[s.id + '|' + s.at] ? Object.assign({}, s, { sent: at }) : s; }); await kvSet('packSeen:' + S.proj.project.id, S.packSeen);
@@ -975,7 +981,7 @@
     var es = [], pickDays = {}; pick.forEach(function (d) { es = es.concat(d.entries); pickDays[d.day] = true; });
     var gone = (S.gone || []).filter(function (g) { return pickDays[g.day]; });
     var body = { format: FORMAT, v: 1, project: { id: S.proj.project.id, code: S.proj.project.code, name: S.proj.project.name }, shippedBy: { name: S.me ? S.me.name : '', handle: S.me ? S.me.handle : '' }, shippedAt: new Date().toISOString(), app: 'BTC Walk ' + VERSION,
-      walks: [], entries: es.map(function (e) { return { id: e.id, day: e.day, time: e.time, type: e.type, raw: e.raw, text: e.text, action: e.action, who: e.who, party: e.party || '', dir: e.dir || '', area: e.area, itp: e.itp, line: e.line || '', tag: e.tag, location: e.location, priority: e.priority, due: e.due, photos: pics(e), photo: pics(e)[0] || '', edited: e.edited, wx: e.wx, crew: e.crew, lost: e.lost, was: e.was, wasType: e.wasType, amendedAt: e.amendedAt, cx: e.cx || undefined }; }), removed: gone.map(function (g) { return { id: g.id, day: g.day }; }), closures: [] };
+      walks: [], entries: es.map(function (e) { return { id: e.id, day: e.day, time: e.time, type: e.type, raw: e.raw, text: e.text, action: e.action, who: e.who, party: e.party || '', dir: e.dir || '', area: e.area, itp: e.itp, line: e.line || '', tag: e.tag, location: e.location, priority: e.priority, due: e.due, photos: sentPics(e) ? [] : pics(e), photo: sentPics(e) ? '' : pics(e)[0] || '', picsSent: sentPics(e) ? pics(e).length : undefined, edited: e.edited, wx: e.wx, crew: e.crew, lost: e.lost, was: e.was, wasType: e.wasType, amendedAt: e.amendedAt, cx: e.cx || undefined }; }), removed: gone.map(function (g) { return { id: g.id, day: g.day }; }), closures: [] };
     var wx = {}; for (var wi = 0; wi < pick.length; wi++) { var fc = await wxForecast(pick[wi].day), st0 = await wxStart(pick[wi].day); if (fc || st0) wx[pick[wi].day] = Object.assign({}, fc || { day: pick[wi].day, source: 'MET Norway', hours: {} }, st0 ? { start: st0 } : {}); }
     if (Object.keys(wx).length) body.weather = wx;
     if (CL) body.close = { date: CL.date, at: CL.at, sig: CL.sig, title: CL.title, reviewer: CL.reviewer };   // Close the day (2.9): signed here
