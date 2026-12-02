@@ -610,14 +610,21 @@
       buzz: function (job, ini, note) { return call('POST', '/buzz/' + enc(job) + '/' + enc(ini), note || '').then(function (r) { return need(r).json(); }); },
     };
   }
-  // a phone that moved to another job (or person) keeps its notifications: the subscription goes to the new one
-  async function pushKeep() {
+  // The phone's own push subscription is the truth (2.30.1): each time the app opens (and when the settings open) it
+  // asks the phone, and if notifications are on it signs this phone up with the Worker again for this job and person.
+  // A sign-up the phone interrupted (the permission prompt, a reload) mends itself, and a phone that moved job follows.
+  var pushKeepAt = 0;
+  async function pushKeep(force) {
     try {
-      if (!S.push || !S.push.on || !S.me || !S.proj || S.proj.demo || !('serviceWorker' in navigator)) return;
+      if (!force && Date.now() - pushKeepAt < 60000) return; pushKeepAt = Date.now();
+      if (!S.me || !S.proj || S.proj.demo || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+      var reg = await navigator.serviceWorker.getRegistration(); if (!reg) return;
+      var sub = await reg.pushManager.getSubscription();
+      if (!sub || (window.Notification && Notification.permission !== 'granted')) { if (S.push && S.push.on) { S.push = { on: false }; await kvSet('push', S.push); } return; }
       var cfg = S.packCfg || (await kvGet('packs')) || {}; if (!cfReady(cfg)) return;
-      var job = (await sha256hex('btc-job:' + S.proj.project.id)).slice(0, 16); if (S.push.job === job && S.push.me === S.me.handle) return;
-      var sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (!sub) return;
-      await cfDrop(cfg).sub(job, S.me.handle, sub.toJSON()); S.push.job = job; S.push.me = S.me.handle; await kvSet('push', S.push);
+      var job = (await sha256hex('btc-job:' + S.proj.project.id)).slice(0, 16);
+      await cfDrop(cfg).sub(job, S.me.handle, sub.toJSON ? sub.toJSON() : sub);
+      S.push = { on: true, at: new Date().toISOString(), job: job, me: S.me.handle }; await kvSet('push', S.push);
     } catch (e) { /* next time the app opens */ }
   }
   function cfReady(cfg) { return !!(cfg && cfg.cf && cfg.cf.url && cfg.cf.key); }   // push needs the Worker even when files go by GitHub
@@ -643,6 +650,7 @@
       var sub = await reg.pushManager.getSubscription();
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
       var job = (await sha256hex('btc-job:' + S.proj.project.id)).slice(0, 16);
+      S.push = { on: true, at: new Date().toISOString(), job: '', me: S.me.handle }; await kvSet('push', S.push);   // the phone said yes: keep it even if what follows is interrupted
       await cfDrop(cfg).sub(job, S.me.handle, sub.toJSON ? sub.toJSON() : sub);
       S.push = { on: true, at: new Date().toISOString(), job: job, me: S.me.handle }; await kvSet('push', S.push);
       toast('Notifications on: a new action for you, a nudge or a P0 buzzes this phone.');
@@ -934,9 +942,9 @@
       '<label class="fld"><span>Cloudflare key</span><input type="password" id="pk-cfkey" autocomplete="off" placeholder="' + (c.cf && c.cf.key ? '•••• saved' : 'from BTC') + '"></label>' +
       '<label class="fld"><span>Send through</span><select id="pk-route"><option value="github"' + (dropWay(c).route === 'github' ? ' selected' : '') + '>GitHub only</option><option value="both"' + (dropWay(c).route === 'both' ? ' selected' : '') + '>Both (trial)</option><option value="cf"' + (dropWay(c).route === 'cf' ? ' selected' : '') + '>Cloudflare only</option></select></label></div>' +
       // notifications (2.30): needs the Worker (address and key above), works even with Send through GitHub only
-      '<p class="small" style="margin-top:14px"><b>Notifications</b>: ' + (S.push && S.push.on ? 'on for this phone. A new action for you, a nudge or a P0 buzzes it.' : 'buzz this phone when you’re given an action, nudged, or a P0 is raised.') + '</p>' +
-      (S.push && S.push.on ? '<button type="button" class="btn primary" data-act="pushtest" style="min-height:48px;width:100%;margin-bottom:8px">Send me a test buzz</button>' : '') +
-      '<button type="button" class="btn" data-act="' + (S.push && S.push.on ? 'pushoff' : 'pushon') + '" style="min-height:48px;width:100%">' + (S.push && S.push.on ? 'Turn notifications off' : 'Turn on notifications') + '</button>' +
+      // 2.30.1: a switch that shows the phone's real state (Darath read "Turn notifications off" as off)
+      '<button type="button" class="pushsw' + (S.push && S.push.on ? ' on' : '') + '" role="switch" aria-checked="' + !!(S.push && S.push.on) + '" data-act="' + (S.push && S.push.on ? 'pushoff' : 'pushon') + '"><span class="pushsw-t"><b>Notifications</b><span>' + (S.push && S.push.on ? 'On: a new action for you, a nudge or a P0 buzzes this phone' : 'Off: tap to have this phone buzzed') + '</span></span><span class="pushsw-k" aria-hidden="true"></span></button>' +
+      (S.push && S.push.on ? '<button type="button" class="btn" data-act="pushtest" style="min-height:48px;width:100%;margin:8px 0 4px">Send me a test buzz</button>' : '') +
       (S.packErr ? '<p class="small" style="color:var(--flow)">' + esc(S.packErr) + '</p>' : S.pack ? '<p class="small">Last from BTC ' + esc(dayLabel((S.pack.made || '').slice(0, 10))) + ' ' + hm(S.pack.made) + '.</p>' : '') +
       '<button type="button" class="btn primary" data-act="pksave" style="min-height:52px">Save</button>');
   }
@@ -1710,7 +1718,7 @@
     else if (act === 'cxset') cxSheet();
     else if (act === 'cxon') setCx(true);
     else if (act === 'cxoff') setCx(false);
-    else if (act === 'pkset') packsSettings();
+    else if (act === 'pkset') { packsSettings(); pushKeep(true).then(function () { if (sheetOpen() && $('sheet').querySelector('.pushsw')) packsSettings(); }); }
     else if (act === 'pushon') { if (await pushOn()) packsSettings(); }
     else if (act === 'pushoff') { await pushOff(); packsSettings(); }
     else if (act === 'pushtest') { await pushTest(); }
@@ -1877,7 +1885,7 @@
   setTimeout(function () { wingsCheck(false); }, 2500);
   setInterval(function () { if (document.visibilityState === 'visible') wingsCheck(false); }, 60000);
   setInterval(function () { if (document.visibilityState === 'visible' && dropReady(S.packCfg) && navigator.onLine && S.view === 'days') packsLoad(true); }, 30000);   // your actions within 30 s while Home is open (2.30)
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { checkUpdate(); wxFetch(); packsLoad(true); shipLater(); wingsCheck(false); } });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { checkUpdate(); wxFetch(); packsLoad(true); shipLater(); wingsCheck(false); pushKeep(); } });
   setInterval(function () { if (document.visibilityState === 'visible') checkUpdate(); }, 600000);
 
   // ---------- start ----------
@@ -1887,7 +1895,7 @@
     var p = await kvGet('project');
     if (!p) { H.ready = true; history.replaceState({ walk: 'root' }, ''); await useDemo(); checkUpdate(); return; }
     S.proj = p; S.entries = await allEntries(p.project.id); S.newParties = (await kvGet('parties:' + p.project.id)) || [];
-    S.push = (await kvGet('push')) || null; setTimeout(pushKeep, 4000);   // notifications follow the job and person (2.30)
+    S.push = (await kvGet('push')) || null; setTimeout(function () { pushKeep(true); }, 3000);   // notifications follow the job and person (2.30)
     S.me = (await kvGet('me:' + p.project.id)) || null; S.loc = (await kvGet('loc')) || null; S.lastLine = (await kvGet('lastLine:' + p.project.id)) || null; S.gone = (await kvGet('gone:' + p.project.id)) || [];
     S.wx = (await kvGet('wx')) || {};
     S.sig = (await kvGet('sig')) || ''; S.closed = (await kvGet('closed:' + p.project.id)) || {};

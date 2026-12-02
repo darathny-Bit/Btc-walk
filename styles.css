@@ -588,3 +588,12 @@ body.inday .dhead { padding-top: calc(var(--safe-t) + 8px); background: #000; }
 .st-foot { margin-top: 6px !important; font-size: 13px !important; }
 .st-help { display: flex; flex-direction: column; gap: 10px; } .st-help p { font-size: 15px; color: var(--ink2, #C9CFCC); }
 .st-help b { color: var(--ink, #F2F4F3); font-weight: 700; }
+
+/* 2.30.1 · the notifications switch: shows the phone's real state, on (lime) or off */
+.pushsw { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); text-align: left; }
+.pushsw-t { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pushsw-t b { font-size: 15px; } .pushsw-t span { font-size: 13px; color: var(--muted); line-height: 1.35; }
+.pushsw-k { flex: none; width: 50px; height: 30px; border-radius: 15px; background: var(--panel3); position: relative; transition: background .18s var(--out); }
+.pushsw-k::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF; transition: transform .18s var(--out); }
+.pushsw.on .pushsw-k { background: var(--lime); }
+.pushsw.on .pushsw-k::after { transform: translateX(20px); background: var(--lime-ink); }
