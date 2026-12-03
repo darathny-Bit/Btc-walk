@@ -86,7 +86,8 @@ incomplete, can't, missing, skip…) marks it not done, keeping your words as th
 again with your answer in the box to change. A photo on its own goes on the size or item being asked. Back pauses it
 (the card says Carry on); End sends it to BTC straight away (a `type: 'insp'` line with its photos) and it goes into
 your Field Notes; BTC gives it back to whoever sent it. Nothing passes or fails. The day's compile prints each one after
-the photos as "1. Inspection record: <name>". An inspection can't be swiped away.
+the photos as "1. Inspection record: <name>". An inspection can't be swiped away. Ended on a day you've already closed, it goes into that day
+marked added after review (`afterReview`, printed on its record) and nobody is asked to sign the day again.
 
 ## Field Notes, by name (2.31.1)
 The day's compiled page says **Field Notes** (as BTC calls them; no "site diary" left on screen), and **Share as PDF** names the PDF `Field Notes - Darath Ny - Thu 3 Dec 2026`, as BTC names its compiled field notes (`pdfName`).
