@@ -71,7 +71,7 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 
 The actions kept on the phone are drawn on the home screen as soon as the app opens. Before, when BTC had nothing new, the list stayed empty until you went into a day and back (the 30-second look leaves the screen alone only once the list is drawn).
 
-## Inspections, in the chat (2.32; in the day's chat from 2.32.2)
+## Inspections, in the chat (2.32; in the day's chat from 2.32.2; added after review on a closed day from 2.32.3)
 
 A checklist or a dimension check sent from BTC is a cyan card among your actions: its label, the drawing as a small
 picture, who it's from and how many to do. A tap opens it to read; **Start check** opens today's chat with the check's
