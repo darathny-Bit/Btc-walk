@@ -1,6 +1,6 @@
 # BTC Walk
 
-A site diary on your phone. Open it and type: notes, photos, clashes and actions all go into the day's one chat. When you're done, **Close Day** sends the day straight to BTC through btc-drop (actions go on their own as soon as you type them), and BTC files it into your site diary.
+Field Notes on your phone. Open it and type: notes, photos, clashes and actions all go into the day's one chat. When you're done, **Close Day** sends the day straight to BTC through btc-drop (actions go on their own as soon as you type them), and BTC files it into your Field Notes.
 
 Actions and clashes go to BTC as you type them; the rest of the day (notes, clashes, ITP evidence, photos, weather) stays on the phone until you close the day. There's no server and no account: the app is static files, and your lines live in the phone's own storage.
 
@@ -66,6 +66,17 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 
 ## @all-m&e (2.15)
 `@all` is everyone in the job; `@all-m&e`, `@all-structures`, `@all-civil` (any team's name, letters and digits only) is everyone in that team. The project file carries the job's `teams: [{ id, name }]`; the line goes as `who: 'all-<team id>'` and BTC expands it. The @ list offers each team.
+
+## Inspections (2.32)
+
+A checklist or a dimension check sent from BTC is a cyan card among your actions: its label (Checklist or
+Dimension check), the drawing as a small picture, who it's from and how many to measure or tick. A tap opens it to
+read; **Start check** goes in. Inside you stay until **End inspection**: the drawing at the top with the size being
+measured ringed, each size or item in turn (type the size or tick it, Enter or Next moves on), a photo on any of them,
+and notes with photos at any time. Back pauses it: the card says Carry on with a bar of how far you got. End sends it
+to BTC straight away (a `type: 'insp'` line, with its photos) and it goes into your Field Notes; BTC gives it back to
+whoever sent it. Nothing passes or fails: it's just recorded. The day's compile prints each one after the photos as
+"1. Inspection record: <name>". An inspection can't be swiped away.
 
 ## Field Notes, by name (2.31.1)
 The day's compiled page says **Field Notes** (as BTC calls them; no "site diary" left on screen), and **Share as PDF** names the PDF `Field Notes - Darath Ny - Thu 3 Dec 2026`, as BTC names its compiled field notes (`pdfName`).
@@ -154,7 +165,7 @@ The home screen's main button at the end of the day is **Close Day**; afterwards
 A forecast that arrives after a day's lines were shipped used to stay on the phone. Now a day (last 14 days) whose forecast BTC never had, or an earlier day whose final forecast is newer than the one sent, counts as to ship on its own (**WEATHER TO SEND** in the ship sheet); each ship remembers what it sent (`wxsent:<project>:<day>`). ⋮ › Weather shows where it stands: the last forecast, MET Norway's answer if it refused (403, 429) or no signal, and how many days of weather are still to ship; tap it to **Try now**.
 
 ## Compile a day (2.6)
-In a day, the page button (top right) compiles it as a site diary page in BTC's print colour: the job and who, the weather (the day's first forecast and what was logged), the lines in places with their photos three across, the clashes and actions raised, and a sign-off. **Share as PDF** opens the phone's print box (Save as PDF, or share it from there).
+In a day, the page button (top right) compiles it as a Field Notes page in BTC's print colour: the job and who, the weather (the day's first forecast and what was logged), the lines in places with their photos three across, the clashes and actions raised, and a sign-off. **Share as PDF** opens the phone's print box (Save as PDF, or share it from there).
 
 ## Parties (2.4)
 Outside parties for the job (Beca, the Engineer, CCC) come from the project file (`parties`). Type `@` and they're offered with their role. An @ that isn't a person or a place (letters only) is a party: a new one is remembered on this phone and shipped to BTC, which adds it to the job's list. Each item runs one way: **↗ chase** (they owe us) or **↙ from** (they raised it, ours to do). `chase @Beca` and `from @Beca` say it; otherwise a raising word (asked, comments, query…) or a team member beside it makes it ours, else a chase. Tap the chip to turn it round (it changes the words).
