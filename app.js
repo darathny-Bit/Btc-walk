@@ -1,11 +1,11 @@
-/* BTC Walk: the phone's site diary for BTC.
+/* BTC Walk: the phone's Field Notes for BTC.
    The day is the chat: open it and type. Notes, photos, clashes ("what changed ; what next") and actions (@person)
    all go in the day's one chat. Close Day sends the day to BTC through btc-drop, locked with the team password; actions
-   go on their own straight away. BTC files it into your site diary. The job comes from btc-drop too (Settings › BTC);
+   go on their own straight away. BTC files it into your Field Notes. The job comes from btc-drop too (Settings › BTC);
    the phone follows the job BTC sends and moves to a new one by itself (2.29). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.31';
+  var VERSION = '2.31.1';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
@@ -1146,7 +1146,7 @@
   function teamByWord(w) { var k = String(w || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); return (S.proj && S.proj.teams || []).filter(function (t) { return t.id === k || String(t.name).toLowerCase().replace(/[^a-z0-9]+/g, '') === k; })[0] || null; }
   function pickMe() {
     var ps = (S.proj.people || []).filter(function (p) { return p.team !== false; });
-    sheet('<div class="grip"></div><h2>Who are you?</h2><p>Your days go into your site diary in BTC. Pick yourself once on this phone.</p><div class="list">' +
+    sheet('<div class="grip"></div><h2>Who are you?</h2><p>Your days go into your Field Notes in BTC. Pick yourself once on this phone.</p><div class="list">' +
       ps.map(function (p) { return '<button type="button" data-me="' + esc(p.handle) + '"><span class="lt"><b>' + esc(p.name) + '</b><span class="mono">@' + esc(p.handle) + '</span></span>' + (S.me && S.me.handle === p.handle ? '<span class="tag live">YOU</span>' : '') + '</button>'; }).join('') + '</div>');
   }
   // Settings (2.29, Darath 2 Dec): you first, then the job from BTC, on site, BTC, help. No more files to load or ship:
@@ -1312,7 +1312,9 @@
   }
 
   // ---------- compile the day (2.6) ----------
-  // The day as a site diary page, like BTC's compiled diary (the same print colour, RGB 0 73 114): the job and who, the
+  // Field Notes - Darath Ny - Thu 3 Dec 2026: the PDF's name, as BTC names its compiled field notes (2.31.1)
+  function pdfName(day) { var x = new Date(String(day || today()) + 'T12:00:00'); var who = (S.me && S.me.name) || 'Field Notes'; return ('Field Notes - ' + who + ' - ' + x.toLocaleDateString('en-NZ', { weekday: 'short' }) + ' ' + x.getDate() + ' ' + x.toLocaleDateString('en-NZ', { month: 'short' }) + ' ' + x.getFullYear()).replace(/[\\/:*?"<>|]+/g, ' '); }
+  // The day as a Field Notes page, like BTC's compiled diary (the same print colour, RGB 0 73 114): the job and who, the
   // weather, the lines running in places with their photos three across, then the clashes and actions raised, and a
   // sign-off. Share as PDF opens the phone's print box (Save as PDF, or share it from there).
   async function renderDayPrint() {
@@ -1347,7 +1349,7 @@
     var numsH = '<div class="pp-nums">' + tile(times[0] || '–', 'on site') + tile(times.length ? times[times.length - 1] : '–', 'off site') + tile(crewN || '–', 'crew') + tile(lost ? fmtH(lost) : '0', 'lost time') + tile(c.flowon, 'clashes') + tile(c.action, 'actions') + tile(lines.filter(function (e) { return e.type === 'instruction'; }).length, 'instructions') + tile(c.photo, 'photos') + '</div>';
     var sgn = '<div class="pp-sgs"><div class="pp-sg"><span class="k">Prepared by</span>' + (closed && S.sig ? '<img src="' + S.sig + '" alt="Signature">' : '<span class="ln"></span>') + '<b>' + esc(S.me ? S.me.name : '') + '</b><span>' + esc(me.role || '') + '</span><span class="dt">' + (closed ? esc(dayLabel(String(closed).slice(0, 10)) + ', ' + hm(closed)) : 'Date') + '</span></div>' +
       '<div class="pp-sg"><span class="k">Reviewed by</span><span class="ln"></span><span>Name</span><span class="dt">Date</span></div></div>';
-    var html = '<div class="paper"><header class="pp-h"><div class="pp-kick">Site diary</div><h1>' + esc(dayLabel(d)) + '</h1><div class="pp-job">' + esc(S.proj.project.name || '') + ' · ' + esc(S.me ? S.me.name : '') + (me.role ? ' · ' + esc(me.role) : '') + '</div></header>' +
+    var html = '<div class="paper"><header class="pp-h"><div class="pp-kick">Field Notes</div><h1>' + esc(dayLabel(d)) + '</h1><div class="pp-job">' + esc(S.proj.project.name || '') + ' · ' + esc(S.me ? S.me.name : '') + (me.role ? ' · ' + esc(me.role) : '') + '</div></header>' +
       wxb + numsH + (body || '<p class="pp-none">No commissioning activities recorded.</p>') +
       (numbered.length ? '<p class="pp-note">' + (numbered.length === 1 ? 'P1 is' : 'P1–P' + numbered.length + ' are') + ' printed full size after the sign-off.</p>' : '') + sgn +
       (numbered.length || other.length ? '<div class="pp-photos"><h2>Photos</h2>' + numbered.map(function (x) { return '<figure><span><img src="' + x.src + '" alt=""><b>' + x.n + '</b></span><figcaption><b>' + x.n + '</b> · ' + esc(x.cap) + '</figcaption></figure>'; }).join('') +
@@ -1706,13 +1708,13 @@
     if (!act) return;
     if (act === 'today') openDay(today());
     else if (act === 'back') { if ((S.view === 'evidence' && S.evItp) || S.view === 'dayprint') { history.back(); return; } S.view = 'days'; S.edit = null; render(); }
-    else if (act === 'daymore') { sheet('<div class="grip"></div><h2>' + esc(dayLabel(S.day)) + '</h2><div class="list"><button type="button" data-act="compileday"><span class="lt"><b>Compile this day</b><span>The site diary page for this day, to read, sign or share</span></span></button><button type="button" data-act="opensettings"><span class="lt"><b>Settings</b><span>' + esc(S.proj.project.name) + ': project, you, actions, weather</span></span></button></div>'); }
+    else if (act === 'daymore') { sheet('<div class="grip"></div><h2>' + esc(dayLabel(S.day)) + '</h2><div class="list"><button type="button" data-act="compileday"><span class="lt"><b>Compile this day</b><span>The Field Notes page for this day, to read, sign or share</span></span></button><button type="button" data-act="opensettings"><span class="lt"><b>Settings</b><span>' + esc(S.proj.project.name) + ': project, you, actions, weather</span></span></button></div>'); }
     else if (act === 'opensettings') { hideSheet(function () { settings(); }); }
     else if (act === 'compileday') { var toPrint = function () { S.edit = null; S.findOpen = false; S.find = ''; S.view = 'dayprint'; render(); }; if (sheetOpen()) hideSheet(toPrint); else toPrint(); }
     else if (act === 'evidence') { S.view = 'evidence'; S.evItp = null; S.evLine = null; render(); }
     else if (act === 'recap') { S.view = 'recap'; render(); }
     else if (act === 'closesheet') { S.passFor = null; closeSheet(); }
-    else if (act === 'print') window.print();
+    else if (act === 'print') { var was = document.title; document.title = pdfName(S.day); var back = function () { document.title = was; window.removeEventListener('afterprint', back); }; window.addEventListener('afterprint', back); window.print(); }   // 2.31.1: the PDF named like BTC's
     else if (act === 'shareev') shareEvidence();
     else if (act === 'vclose') history.back();
     else if (act === 'vprev' || act === 'vnext') { var nn = (S.evPhotos || []).length; if (nn) viewer((S.viewAt + (act === 'vnext' ? 1 : nn - 1)) % nn); }

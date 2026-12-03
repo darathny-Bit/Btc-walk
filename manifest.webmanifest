@@ -1,7 +1,7 @@
 {
   "name": "BTC Walk",
   "short_name": "BTC Walk",
-  "description": "Site diary on the phone: notes, photos, clashes and actions, shipped to BTC.",
+  "description": "Field Notes on the phone: notes, photos, clashes and actions, shipped to BTC.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

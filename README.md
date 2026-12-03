@@ -67,6 +67,9 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 ## @all-m&e (2.15)
 `@all` is everyone in the job; `@all-m&e`, `@all-structures`, `@all-civil` (any team's name, letters and digits only) is everyone in that team. The project file carries the job's `teams: [{ id, name }]`; the line goes as `who: 'all-<team id>'` and BTC expands it. The @ list offers each team.
 
+## Field Notes, by name (2.31.1)
+The day's compiled page says **Field Notes** (as BTC calls them; no "site diary" left on screen), and **Share as PDF** names the PDF `Field Notes - Darath Ny - Thu 3 Dec 2026`, as BTC names its compiled field notes (`pdfName`).
+
 ## Notifications (2.30)
 
 Your initials › Your actions › **Turn on notifications** (needs the Worker address and Cloudflare key above; Send through can stay GitHub only). This phone is then buzzed when you're given an action, nudged, or a P0 is raised for you. An action someone types on their phone for you (`@SR …`) buzzes you at once ("New from Alex Kerr" and the words); one given in BTC within a minute or two. The buzz carries nothing: the app (`sw.js`) wakes, unlocks what's new with the team password and writes the message, and never tells you the same action twice. **Notifications is an on/off switch** (2.30.1) showing the phone's own state; each time the app opens it signs this phone up with the Worker again, so a sign-up the phone interrupted mends itself. **Send me a test buzz** (2.30.1, once notifications are on) has the Worker buzz this phone with "Test from BTC" in a few seconds, to check the whole way round. On an iPhone, open BTC Walk from its Home Screen icon first (iOS 16.4 or later). Your actions also refresh every 30 seconds while Home is open, on GitHub too.
