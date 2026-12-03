@@ -67,6 +67,10 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 ## @all-m&e (2.15)
 `@all` is everyone in the job; `@all-m&e`, `@all-structures`, `@all-civil` (any team's name, letters and digits only) is everyone in that team. The project file carries the job's `teams: [{ id, name }]`; the line goes as `who: 'all-<team id>'` and BTC expands it. The @ list offers each team.
 
+## Your actions show as soon as it opens (2.32.1)
+
+The actions kept on the phone are drawn on the home screen as soon as the app opens. Before, when BTC had nothing new, the list stayed empty until you went into a day and back (the 30-second look leaves the screen alone only once the list is drawn).
+
 ## Inspections (2.32)
 
 A checklist or a dimension check sent from BTC is a cyan card among your actions: its label (Checklist or

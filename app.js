@@ -5,7 +5,7 @@
    the phone follows the job BTC sends and moves to a new one by itself (2.29). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.32';
+  var VERSION = '2.32.1';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
@@ -715,7 +715,7 @@
     await projSync(false);   // the job itself first (2.14): new, or newer
     if (!S.proj || S.proj.demo || !S.me) return;
     var cfg = (await kvGet('packs')) || {}; S.packCfg = cfg;
-    if (!S.pack) S.pack = (await kvGet('pack:' + S.proj.project.id)) || null;
+    var first = !S.pack; if (!S.pack) S.pack = (await kvGet('pack:' + S.proj.project.id)) || null;   // 2.32.1: the actions kept on the phone, read once the app opens: always drawn
     S.packDone = (await kvGet('packDone:' + S.proj.project.id)) || [];
     S.packSeen = (await kvGet('packSeen:' + S.proj.project.id)) || [];
     S.inspEnded = (await kvGet('inspEnded:' + S.proj.project.id)) || {};
@@ -738,7 +738,7 @@
       var open = {}; (pk.actions || []).forEach(function (a) { open[a.id] = 1; });
       var keep = S.packDone.filter(function (d) { return !d.sent || open[d.id]; }); if (keep.length !== S.packDone.length) { S.packDone = keep; await kvSet('packDone:' + S.proj.project.id, keep); }
     } catch (e) { S.packErr = (e && e.message) || 'No signal'; if (!quiet) toast(S.packErr, true); }
-    if (S.view === 'days' && !(quiet && same)) renderDays();
+    if (S.view === 'days' && !(quiet && same && !first)) renderDays();
   }
   function packList() { var done = {}; (S.packDone || []).forEach(function (d) { done[d.id] = 1; }); Object.keys(S.inspEnded || {}).forEach(function (k) { done[k] = 1; }); return ((S.pack && S.pack.actions) || []).filter(function (a) { return !done[a.id]; }); }
   // Ageing and NEW (2.12, the same as BTC's board): purple when given, brown at 7 days; NEW glows until you open it (2.22)
@@ -2104,5 +2104,5 @@
     var fit = function () { var v = window.visualViewport; document.body.style.height = v.height + 'px'; document.body.style.transform = v.offsetTop ? 'translateY(' + v.offsetTop + 'px)' : ''; };
     window.visualViewport.addEventListener('resize', fit); window.visualViewport.addEventListener('scroll', fit); fit();
   }
-  window.BTCWalk = { parse: parse, state: S, version: VERSION, loadProjectFile: loadProjectFile, wings: wingsCheck, wingsPick: wingsPick, _t: { inspWarm: inspWarm, render: render } };
+  window.BTCWalk = { parse: parse, state: S, version: VERSION, loadProjectFile: loadProjectFile, wings: wingsCheck, wingsPick: wingsPick, _t: { inspWarm: inspWarm, render: render, kvSet: kvSet, kvGet: kvGet } };
 })();
