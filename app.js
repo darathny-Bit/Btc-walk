@@ -718,6 +718,8 @@
     if (!S.pack) S.pack = (await kvGet('pack:' + S.proj.project.id)) || null;
     S.packDone = (await kvGet('packDone:' + S.proj.project.id)) || [];
     S.packSeen = (await kvGet('packSeen:' + S.proj.project.id)) || [];
+    S.inspEnded = (await kvGet('inspEnded:' + S.proj.project.id)) || {};
+    inspWarm();
     syncSoon(2000);   // anything left from no signal goes now
     if (!dropReady(cfg) || !navigator.onLine) { if (S.view === 'days') renderDays(); return; }
     try {
@@ -731,14 +733,14 @@
       if (text == null) throw new Error('No actions from BTC yet for @' + S.me.handle + ' (BTC sends them once Phone packs is set up there).');
       var pk = await packUnlock(text, cfg.pass), was = JSON.stringify(S.pack || null);
       var same = was === JSON.stringify(pk) && !S.packErr;   // the 30-second look (2.30) leaves the screen alone when nothing changed
-      S.pack = pk; S.packErr = ''; await kvSet('pack:' + S.proj.project.id, pk);
+      S.pack = pk; S.packErr = ''; await kvSet('pack:' + S.proj.project.id, pk); inspWarm();
       // a tick BTC has now closed drops out of the to-send list
       var open = {}; (pk.actions || []).forEach(function (a) { open[a.id] = 1; });
       var keep = S.packDone.filter(function (d) { return !d.sent || open[d.id]; }); if (keep.length !== S.packDone.length) { S.packDone = keep; await kvSet('packDone:' + S.proj.project.id, keep); }
     } catch (e) { S.packErr = (e && e.message) || 'No signal'; if (!quiet) toast(S.packErr, true); }
     if (S.view === 'days' && !(quiet && same)) renderDays();
   }
-  function packList() { var done = {}; (S.packDone || []).forEach(function (d) { done[d.id] = 1; }); return ((S.pack && S.pack.actions) || []).filter(function (a) { return !done[a.id]; }); }
+  function packList() { var done = {}; (S.packDone || []).forEach(function (d) { done[d.id] = 1; }); Object.keys(S.inspEnded || {}).forEach(function (k) { done[k] = 1; }); return ((S.pack && S.pack.actions) || []).filter(function (a) { return !done[a.id]; }); }
   // Ageing and NEW (2.12, the same as BTC's board): purple when given, brown at 7 days; NEW glows until you open it (2.22)
   function ageOf(a) { var g = a.given ? (Date.now() - new Date(a.given)) / 864e5 : 0; return isNaN(g) ? 0 : Math.max(0, Math.min(1, g / 7)); }
   function isFresh(a) { if (!a.fresh || !a.fresh.at || Date.now() - new Date(a.fresh.at) > 12 * 36e5) return false; return !(S.packSeen || []).some(function (s) { return s.id === a.id && s.at >= a.fresh.at; }); }
@@ -770,21 +772,21 @@
   // An action's photos go with it straight away (2.31): BTC opens the card with them. Once they've gone, Close Day sends
   // the line without them (picsSent: how many BTC already has), so btc-drop carries each photo once. Clashes and forces
   // still send theirs with the day.
-  function sentPics(e) { return e.type === 'action' && !!picSig(e) && e.picsSent === picSig(e); }
+  function sentPics(e) { return (e.type === 'action' || e.type === 'insp') && !!picSig(e) && e.picsSent === picSig(e); }
   function picSig(e) { var p = pics(e); return p.length ? p.length + ':' + p.map(function (x) { return String(x).length; }).join(',') : ''; }
-  function actPics(e) { return e.type === 'action' && !!picSig(e) && e.picsSent !== picSig(e); }
+  function actPics(e) { return (e.type === 'action' || e.type === 'insp') && !!picSig(e) && e.picsSent !== picSig(e); }
   async function syncActions() {
     if (syncBusy || !S.proj || S.proj.demo || !S.me) return;
     var cfg = S.packCfg || (await kvGet('packs')) || {}; if (!dropReady(cfg) || !navigator.onLine) return;
     var old = function (iso) { return Date.now() - new Date(iso) > 6000; }, later = false;
-    var acts = S.entries.filter(function (e) { if ((e.type !== 'action' && !clashy(e.type)) || e.shipped || (e.synced && !(e.amendedAt && e.amendedAt > e.synced))) return false; if (!old(e.amendedAt || e.time)) { later = true; return false; } return true; });
+    var acts = S.entries.filter(function (e) { if ((e.type !== 'action' && e.type !== 'insp' && !clashy(e.type)) || e.shipped || (e.synced && !(e.amendedAt && e.amendedAt > e.synced))) return false; if (!old(e.amendedAt || e.time)) { later = true; return false; } return true; });
     var dn = (S.packDone || []).filter(function (d) { if (d.sent) return false; if (!old(d.at)) { later = true; return false; } return true; });
     var sn = (S.packSeen || []).filter(function (s) { return !s.sent; });
     if (later) syncSoon(3000);
     if (!acts.length && !dn.length && !sn.length) return;
     var body = { format: FORMAT, v: 1, kind: 'actions', project: { id: S.proj.project.id, code: S.proj.project.code, name: S.proj.project.name }, shippedBy: { name: S.me.name, handle: S.me.handle }, shippedAt: new Date().toISOString(), app: 'BTC Walk ' + VERSION,
       walks: [], removed: [], closures: [],
-      entries: acts.map(function (e) { return { id: e.id, day: e.day, time: e.time, type: e.type, raw: e.raw, text: e.text, action: e.action, who: e.who, party: e.party || '', dir: e.dir || '', area: e.area, itp: e.itp, line: e.line || '', tag: e.tag, location: e.location, priority: e.priority, due: e.due, photos: actPics(e) ? pics(e) : [], picsSent: !actPics(e) && e.picsSent && e.picsSent === picSig(e) ? pics(e).length : undefined, edited: e.edited, was: e.was, amendedAt: e.amendedAt, cx: e.cx || undefined }; }) };
+      entries: acts.map(function (e) { return { id: e.id, day: e.day, time: e.time, type: e.type, raw: e.raw, text: e.text, action: e.action, who: e.who, party: e.party || '', dir: e.dir || '', area: e.area, itp: e.itp, line: e.line || '', tag: e.tag, location: e.location, priority: e.priority, due: e.due, photos: actPics(e) ? pics(e) : [], picsSent: !actPics(e) && e.picsSent && e.picsSent === picSig(e) ? pics(e).length : undefined, edited: e.edited, was: e.was, amendedAt: e.amendedAt, cx: e.cx || undefined, insp: e.insp || undefined }; }) };
     var d1 = dn.filter(function (d) { return !d.to; }), d2 = dn.filter(function (d) { return d.to; });
     if (d1.length) body.actionsDone = d1.map(function (d) { return { id: d.id, file: d.file, at: d.at, p0: d.p0 }; });
     if (d2.length) body.actionsPassed = d2.map(function (d) { return { id: d.id, file: d.file, at: d.at, to: d.to }; });
@@ -874,7 +876,7 @@
   (function () {
     var sw = null;
     document.addEventListener('pointerdown', function (e) {
-      var w = e.target.closest && e.target.closest('.pa-sw'); if (!w || e.target.closest('.pa-tick, .pa-d button') || e.button > 0) return;
+      var w = e.target.closest && e.target.closest('.pa-sw'); if (!w || w.classList.contains('insp') || e.target.closest('.pa-tick, .pa-d button') || e.button > 0) return;
       sw = { w: w, row: w.querySelector('.pa'), x: e.clientX, y: e.clientY, t: Date.now(), dx: 0, on: false, id: e.pointerId };
     });
     document.addEventListener('pointermove', function (e) {
@@ -924,6 +926,7 @@
     var row = function (a) {
       var nw = isFresh(a), ag = ageOf(a), days = a.given ? Math.max(0, Math.floor((Date.now() - new Date(a.given)) / 864e5)) : 0, du = dueOf(a);
       var giver = nw ? (S.proj.people || []).filter(function (p) { return p.handle === a.fresh.by; })[0] : null, gname = giver ? giver.name.split(' ')[0] : a.fresh && a.fresh.by ? '@' + a.fresh.by : '';
+      if (a.insp) return inspRow(a, nw, gname, du, days);   // an inspection: cyan, no swipe, Start check (2.32)
       var meta = [a.kind === 'chase' ? '↗ chase ' + esc(a.waitingOn) : a.raisedBy ? '↙ from ' + esc(a.raisedBy) : '', a.with && a.with.length ? 'with ' + esc(a.with.map(function (x) { return '@' + x; }).join(' ')) : '', a.ref ? esc(a.ref) : ''].filter(Boolean).join(' · ');
       return '<div class="pa-sw' + (nw ? ' fresh' : '') + (S.openAct === a.id ? ' open' : '') + '" data-pid="' + esc(a.id) + '"><div class="pa-bg"><span class="pa-bd">✓ Done</span><span class="pa-bp">Pass on ⇢</span></div><div class="pa" style="--age:' + ag.toFixed(2) + '">' +
         (nw ? '<div class="pa-new"><i></i>' + (a.fresh.nudge ? 'Nudged by ' : 'New from ') + esc(gname) + ' · ' + ago(a.fresh.at) + '</div>' : '') +
@@ -933,9 +936,137 @@
     return '<div class="sec">Your actions' + (list.length ? ' · ' + list.length + (late ? ' · <span class="pa-late">' + late + ' late</span>' : '') : '') + '</div>' +
       (S.packErr && !S.pack ? '<div class="bar-warn">' + esc(S.packErr) + '</div>' : '') +
       (list.length ? '<div class="pas">' + show.map(row).join('') + (list.length > 4 ? '<button type="button" class="pa-more" data-act="packall">' + (S.packAll ? 'Show fewer' : 'All ' + list.length) + '</button>' : '') + '</div>' : S.pack ? '<div class="allclear"><div><b>Nothing open</b><span>No actions or chases for you in BTC.</span></div></div>' : '') +
-      (list.length && hintLeft() ? '<div class="pa-hint">Tap to open · swipe right: done · left: pass on</div>' : '') +
+      (list.some(function (a) { return !a.insp; }) && hintLeft() ? '<div class="pa-hint">Tap to open · swipe right: done · left: pass on</div>' : '') +
       (function () { var w = (S.packDone || []).filter(function (d) { return !d.sent; }), nd = w.filter(function (d) { return !d.to; }).length, np = w.length - nd;
         return w.length ? '<div class="bar-info">' + [nd ? nd + ' done' : '', np ? np + ' passed on' : ''].filter(Boolean).join(', ') + ' here · ' + (dropReady(S.packCfg) ? 'goes to BTC as soon as there’s signal' : 'goes to BTC when you close the day') + '</div>' : ''; })();
+  }
+
+  // ---------- inspections (2.32, Darath 3 Dec) ----------
+  // A dimension check (from Markup in BTC) or a checklist (from BTC's add box) comes in your actions as a cyan card.
+  // Tap it to read it; Start check (Carry on once started) opens the inspection, where you stay until you end it: each
+  // letter's measured size and photo (each item's tick, note and photo), and notes and photos on the inspection at any
+  // time. End inspection sends it to BTC at once: it lands in your Field Notes and the sender is told. What you've done
+  // is kept on the phone (kv insp:<project>:<action>) until you end it, so leaving and coming back carries on.
+  // the inspections in hand: what's been done on each, for Carry on and the bar on its card; ended ones the pack still
+  // lists stay hidden until BTC has taken them back
+  async function inspWarm() {
+    var list = ((S.pack && S.pack.actions) || []).filter(function (a) { return a.insp; }), ch = false;
+    for (var i = 0; i < list.length; i++) { if (!S.inspSt || !S.inspSt[list[i].id]) { await inspState(list[i]); ch = true; } }
+    var have = {}; ((S.pack && S.pack.actions) || []).forEach(function (a) { have[a.id] = 1; });
+    var ended = S.inspEnded || {}; Object.keys(ended).forEach(function (k) { if (!have[k] && Date.now() - new Date(ended[k]) > 864e5) { delete ended[k]; ch = true; } });
+    if (ch && S.view === 'days') renderDays();
+  }
+  function inspKey(id) { return 'insp:' + S.proj.project.id + ':' + id; }
+  async function inspState(a) {
+    S.inspSt = S.inspSt || {};
+    if (!S.inspSt[a.id]) S.inspSt[a.id] = (await kvGet(inspKey(a.id))) || null;
+    var st = S.inspSt[a.id] || { at: '', items: [], notes: [], photos: [] };
+    (a.insp.items || []).forEach(function (x, i) { if (!st.items[i]) st.items[i] = { v: '', note: '', ph: [], done: false }; });
+    S.inspSt[a.id] = st; return st;
+  }
+  function inspSave(a) { var st = S.inspSt && S.inspSt[a.id]; if (st) return kvSet(inspKey(a.id), st); }
+  function inspDone(st, a) { return (a.insp.items || []).filter(function (x, i) { var y = st && st.items[i]; return y && (a.insp.kind === 'dims' ? String(y.v).trim() : y.done); }).length; }
+  function inspLabel(a) { return a.insp.kind === 'dims' ? 'Dimension check' : 'Checklist'; }
+  function inspThumb(a) {
+    if (a.insp.kind === 'dims' && a.insp.pic) return '<span class="in-th"><img src="' + esc(a.insp.pic) + '" alt=""></span>';
+    return '<span class="in-th list">' + (a.insp.items || []).slice(0, 3).map(function (x, i) { var y = S.inspSt && S.inspSt[a.id] && S.inspSt[a.id].items[i]; return '<i class="' + (y && y.done ? 'dn' : '') + '"><b style="width:' + (58 + (String(x.t).length * 7) % 42) + '%"></b></i>'; }).join('') + '</span>';
+  }
+  function inspRow(a, nw, gname, du, days) {
+    var st = S.inspSt && S.inspSt[a.id], n = (a.insp.items || []).length, d = inspDone(st, a), going = !!(st && st.at);
+    var left = a.insp.kind === 'dims' ? (going ? d + ' of ' + n + ' measured' : n + ' to measure') : (going ? d + ' of ' + n + ' done' : n + ' item' + (n === 1 ? '' : 's'));
+    var from = (S.proj.people || []).filter(function (p) { return p.name === a.from; })[0];
+    var meta = [from ? 'From ' + from.name.split(' ')[0] : a.from ? 'From ' + a.from.split(' ')[0] : '', a.insp.dwg || '', left].filter(Boolean).join(' · ');
+    var items = (a.insp.items || []).map(function (x, i) { var y = st && st.items[i]; return '<li><span class="k">' + esc(x.k || '○') + '</span><span>' + esc(a.insp.kind === 'dims' ? (x.drawn ? x.drawn + ' mm on the drawing' : 'Measure') : x.t) + (y && (y.v || y.done) ? ' <b>' + esc(y.v ? y.v + ' mm' : '✓') + '</b>' : '') + '</span></li>'; }).join('');
+    return '<div class="pa-sw insp' + (nw ? ' fresh' : '') + (S.openAct === a.id ? ' open' : '') + '" data-pid="' + esc(a.id) + '"><div class="pa">' +
+      (nw ? '<div class="pa-new"><i></i>New from ' + esc(gname) + '</div>' : '') +
+      '<div class="in-lab">' + inspLabel(a) + '</div>' +
+      '<div class="in-row">' + inspThumb(a) + '<div class="in-tx"><b>' + esc(a.insp.name || a.title) + '</b>' + (du.txt ? '<span class="pa-due' + du.cls + '">' + du.txt + '</span>' : '') + '<span class="in-m">' + esc(meta) + '</span></div></div>' +
+      (going && n ? '<div class="in-bar">' + (a.insp.items || []).map(function (x, i) { return '<span class="' + (i < d ? 'on' : '') + '"></span>'; }).join('') + '</div>' : '') +
+      '<div class="pa-d"><div><div class="pa-di"><ol class="in-pre">' + items + '</ol></div></div></div>' +
+      '<button type="button" class="in-go" data-inspgo="' + esc(a.id) + '">' + (going ? 'Carry on' : 'Start check') + '</button></div></div>';
+  }
+  async function openInsp(id) {
+    var a = packList().filter(function (x) { return x.id === id; })[0]; if (!a || !a.insp) return;
+    var st = await inspState(a); if (!st.at) { st.at = new Date().toISOString(); inspSave(a); }
+    S.inspId = id; S.inspCur = firstOpen(st, a); S.openAct = null; S.view = 'insp'; render(); slide('fwd'); sync();
+  }
+  function firstOpen(st, a) { var its = a.insp.items || []; for (var i = 0; i < its.length; i++) { var y = st.items[i]; if (!(a.insp.kind === 'dims' ? String(y.v).trim() : y.done)) return i; } return its.length ? -1 : -1; }
+  function inspAct() { return packList().filter(function (x) { return x.id === S.inspId; })[0]; }
+  function renderInsp() {
+    var a = inspAct(); if (!a) { S.view = 'days'; render(); return; }
+    var st = S.inspSt[a.id], its = a.insp.items || [], n = its.length, d = inspDone(st, a), dims = a.insp.kind === 'dims', cur = S.inspCur;
+    var ph = function (list) { return (list || []).map(function (k) { return '<button type="button" class="in-ph" data-inph="' + k + '" aria-label="Photo"><img src="' + esc(st.photos[k]) + '" alt=""></button>'; }).join(''); };
+    var pic = dims && a.insp.pic ? '<div class="in-pic"><img src="' + esc(a.insp.pic) + '" alt="The drawing, lettered">' + (cur >= 0 && its[cur] && its[cur].box ? '<i class="in-hl" style="left:' + (its[cur].box.x * 100) + '%;top:' + (its[cur].box.y * 100) + '%;width:' + (its[cur].box.w * 100) + '%;height:' + (its[cur].box.h * 100) + '%"></i>' : '') + '</div>' : '';
+    var rows = its.map(function (x, i) {
+      var y = st.items[i], open = i === cur, has = dims ? String(y.v).trim() : y.done;
+      var head = '<span class="in-k' + (has ? ' ok' : '') + '">' + (dims ? esc(x.k) : (y.done ? '✓' : '')) + '</span>';
+      var tx = dims ? (has && !open ? '<b>' + esc(y.v) + ' mm</b><small>' + esc(x.drawn ? x.drawn + ' on the drawing' : 'measured') + '</small>' : '<b>' + esc(x.drawn ? x.drawn + ' mm on the drawing' : 'Measure ' + x.k) + '</b>')
+        : '<b>' + esc(x.t) + '</b>' + (y.note && !open ? '<small>' + esc(y.note) + '</small>' : '');
+      var form = !open ? '' : '<div class="in-f">' + (dims ? '<input id="in-v" inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="Measured mm" aria-label="Measured size for ' + esc(x.k) + ' in mm" value="' + esc(y.v) + '">'
+        : '<button type="button" class="in-tick' + (y.done ? ' on' : '') + '" data-inact="tick">' + (y.done ? '✓ Done' : 'Tick it off') + '</button><input id="in-n" enterkeyhint="next" autocomplete="off" placeholder="Note (optional)" aria-label="Note" value="' + esc(y.note) + '">') +
+        '<button type="button" class="in-cam" data-inact="cam" aria-label="Take a photo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div>' +
+        (y.ph.length ? '<div class="in-phs">' + ph(y.ph) + '</div>' : '') + '<button type="button" class="in-next" data-inact="next">' + (i === n - 1 || firstOpenAfter(st, a, i) < 0 ? 'Done' : 'Next') + '</button>';
+      return '<div class="in-it' + (dims ? '' : ' ck') + (open ? ' cur' : '') + (has ? ' has' : '') + '" data-init="' + i + '">' + head + '<div class="in-v">' + tx + (open ? '' : (y.ph.length ? '<span class="in-phn">' + y.ph.length + ' photo' + (y.ph.length === 1 ? '' : 's') + '</span>' : '')) + form + '</div></div>';
+    }).join('');
+    var notes = (st.notes || []).map(function (x) { return '<div class="in-note"><span class="tm">' + esc(hm(x.time)) + '</span><div>' + (x.t ? esc(x.t) : '') + (x.ph && x.ph.length ? '<div class="in-phs">' + ph(x.ph) + '</div>' : '') + '</div></div>'; }).join('');
+    main.innerHTML = '<div class="dhead in-h"><button type="button" class="icon" data-act="back" aria-label="Back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><span class="t"><b>' + esc(a.insp.name || a.title) + '</b><span class="in-sub">' + inspLabel(a) + (a.insp.dwg ? ' · ' + esc(a.insp.dwg) : '') + ' · ' + d + ' of ' + n + '</span></span><button type="button" class="in-end" data-inact="end">End inspection</button></div>' +
+      '<div class="in-body">' + pic + '<div class="in-its">' + rows + '</div>' +
+      '<div class="sec">Notes on this inspection</div>' + (notes || '<div class="in-empty">Anything else you see: a note, a photo.</div>') +
+      '<div class="in-box"><textarea id="in-note" rows="1" placeholder="Add a note or photo…" aria-label="Add a note to this inspection"></textarea><button type="button" class="in-cam" data-inact="ncam" aria-label="Add a photo to the note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button><button type="button" class="in-add" data-inact="note">Add</button></div>' +
+      (S.inPend && S.inPend.length ? '<div class="in-phs pend">' + S.inPend.map(function (src, k) { return '<span class="in-ph"><img src="' + esc(src) + '" alt=""></span>'; }).join('') + '</div>' : '') + '</div>';
+    var v = $('in-v') || $('in-n'); if (v && cur >= 0 && !S.inNoFocus) setTimeout(function () { try { v.focus({ preventScroll: true }); v.setSelectionRange(v.value.length, v.value.length); } catch (e) { /* fine */ } var c = document.querySelector('.in-it.cur'); if (c) c.scrollIntoView({ block: 'nearest', behavior: MOTION ? 'smooth' : 'auto' }); }, 60);
+    S.inNoFocus = false;
+  }
+  function firstOpenAfter(st, a, i) { var its = a.insp.items || []; for (var j = 0; j < its.length; j++) { var k = (i + 1 + j) % its.length; if (k === i) continue; var y = st.items[k]; if (!(a.insp.kind === 'dims' ? String(y.v).trim() : y.done)) return k; } return -1; }
+  function inspKeep(a) { var st = S.inspSt[a.id], i = S.inspCur, y = i >= 0 ? st.items[i] : null; if (!y) return; var v = $('in-v'), nn = $('in-n'); if (v) y.v = v.value.replace(/[^\d.,\-]/g, '').replace(',', '.'); if (nn) y.note = nn.value.trim(); }
+  function inspPhoto(cb) {
+    var ip = document.createElement('input'); ip.type = 'file'; ip.accept = 'image/*'; ip.setAttribute('capture', 'environment'); ip.hidden = true; document.body.appendChild(ip);
+    ip.addEventListener('change', async function () { var f = ip.files && ip.files[0]; ip.remove(); if (!f) return; try { cb(await shrink(f)); } catch (e) { toast('Could not use that photo.', true); } });
+    ip.click();
+  }
+  async function inspDo(what, el) {
+    var a = inspAct(); if (!a) return; var st = S.inspSt[a.id];
+    if (what === 'next') { inspKeep(a); var y = st.items[S.inspCur]; if (a.insp.kind === 'list' && y && !y.done) y.done = true; await inspSave(a); S.inspCur = firstOpenAfter(st, a, S.inspCur); buzz(6); renderInsp(); return; }
+    if (what === 'tick') { inspKeep(a); var t = st.items[S.inspCur]; t.done = !t.done; await inspSave(a); buzz(6); S.inNoFocus = true; renderInsp(); return; }
+    if (what === 'cam') { inspKeep(a); var i = S.inspCur; inspPhoto(async function (src) { st.photos.push(src); st.items[i].ph.push(st.photos.length - 1); await inspSave(a); buzz(6); S.inNoFocus = true; renderInsp(); }); return; }
+    if (what === 'ncam') { var keep = ($('in-note') || {}).value || ''; inspPhoto(function (src) { S.inPend = (S.inPend || []).concat([src]); S.inNoFocus = true; renderInsp(); var tn = $('in-note'); if (tn) { tn.value = keep; tn.focus(); } }); return; }
+    if (what === 'note') {
+      var tx = (($('in-note') || {}).value || '').trim(), pend = S.inPend || [];
+      if (!tx && !pend.length) { var tn2 = $('in-note'); if (tn2) tn2.focus(); return; }
+      inspKeep(a); var ks = pend.map(function (src) { st.photos.push(src); return st.photos.length - 1; });
+      st.notes.push({ t: tx, time: new Date().toISOString(), ph: ks }); S.inPend = []; await inspSave(a); buzz(6); S.inNoFocus = true; renderInsp(); return;
+    }
+    if (what === 'end') {
+      inspKeep(a); await inspSave(a);
+      var n = (a.insp.items || []).length, d = inspDone(st, a), left = n - d, pendNote = (($('in-note') || {}).value || '').trim();
+      sheet('<div class="grip"></div><h2>End the inspection?</h2><p>' + esc(a.insp.name || a.title) + '</p>' +
+        (left ? '<p class="in-warn">' + left + (a.insp.kind === 'dims' ? ' not measured' : ' not ticked') + '. They go to BTC as not done.</p>' : '<p>Everything’s in. It goes to BTC now and into your Field Notes.</p>') +
+        (pendNote || (S.inPend && S.inPend.length) ? '<p class="in-warn">The note you’re typing goes with it.</p>' : '') +
+        '<button type="button" class="btn primary" data-act="inspend" style="width:100%">End inspection</button><button type="button" class="btn" data-act="closesheet" style="width:100%;margin-top:8px">Keep going</button>');
+      return;
+    }
+  }
+  // Enter on the keyboard is Next on a size or an item, and adds the note in the note box (Shift+Enter a new line)
+  document.addEventListener('keydown', function (ev) {
+    if (S.view !== 'insp' || ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
+    var id = ev.target && ev.target.id;
+    if (id === 'in-v' || id === 'in-n') { ev.preventDefault(); inspDo('next'); }
+    else if (id === 'in-note') { ev.preventDefault(); inspDo('note'); }
+  });
+  async function inspEnd() {
+    var a = inspAct(); if (!a) return; var st = S.inspSt[a.id];
+    var tx = (($('in-note') || {}).value || '').trim(); if (tx || (S.inPend && S.inPend.length)) { var ks = (S.inPend || []).map(function (src) { st.photos.push(src); return st.photos.length - 1; }); st.notes.push({ t: tx, time: new Date().toISOString(), ph: ks }); S.inPend = []; }
+    var now = new Date().toISOString(), its = a.insp.items || [];
+    var en = { id: uid(), proj: S.proj.project.id, day: today(), time: now, raw: 'Inspection: ' + (a.insp.name || a.title), type: 'insp', text: 'Inspection: ' + (a.insp.name || a.title), who: '', party: '', dir: '', area: '', itp: '', tag: '', location: S.loc ? S.loc.name : '',
+      photos: st.photos.slice(), edited: false, shipped: false,
+      insp: { card: a.id, file: a.file, kind: a.insp.kind, name: a.insp.name || a.title, dwg: a.insp.dwg || '', from: a.from || '', started: st.at || now, ended: now,
+        items: its.map(function (x, i) { var y = st.items[i]; return { k: x.k || '', t: x.t || '', drawn: x.drawn || '', v: y.v || '', note: y.note || '', done: a.insp.kind === 'dims' ? !!String(y.v).trim() : !!y.done, ph: y.ph.slice() }; }),
+        notes: st.notes.slice() } };
+    S.entries.push(en); await putEntry(en);
+    S.inspEnded = S.inspEnded || {}; S.inspEnded[a.id] = now; await kvSet('inspEnded:' + S.proj.project.id, S.inspEnded);
+    await kvSet(inspKey(a.id), null); delete S.inspSt[a.id];
+    hideSheet(); S.view = 'days'; S.inspId = null; render(); slide('back'); sync();
+    syncSoon(1500); buzz(12); toast('Inspection sent: it’s in your Field Notes, and ' + (a.from ? a.from.split(' ')[0] : 'the sender') + ' is told.');
   }
   function packsSettings() {
     var c = S.packCfg || {};
@@ -981,7 +1112,7 @@
     var es = [], pickDays = {}; pick.forEach(function (d) { es = es.concat(d.entries); pickDays[d.day] = true; });
     var gone = (S.gone || []).filter(function (g) { return pickDays[g.day]; });
     var body = { format: FORMAT, v: 1, project: { id: S.proj.project.id, code: S.proj.project.code, name: S.proj.project.name }, shippedBy: { name: S.me ? S.me.name : '', handle: S.me ? S.me.handle : '' }, shippedAt: new Date().toISOString(), app: 'BTC Walk ' + VERSION,
-      walks: [], entries: es.map(function (e) { return { id: e.id, day: e.day, time: e.time, type: e.type, raw: e.raw, text: e.text, action: e.action, who: e.who, party: e.party || '', dir: e.dir || '', area: e.area, itp: e.itp, line: e.line || '', tag: e.tag, location: e.location, priority: e.priority, due: e.due, photos: sentPics(e) ? [] : pics(e), photo: sentPics(e) ? '' : pics(e)[0] || '', picsSent: sentPics(e) ? pics(e).length : undefined, edited: e.edited, wx: e.wx, crew: e.crew, lost: e.lost, was: e.was, wasType: e.wasType, amendedAt: e.amendedAt, cx: e.cx || undefined }; }), removed: gone.map(function (g) { return { id: g.id, day: g.day }; }), closures: [] };
+      walks: [], entries: es.map(function (e) { return { id: e.id, day: e.day, time: e.time, type: e.type, raw: e.raw, text: e.text, action: e.action, who: e.who, party: e.party || '', dir: e.dir || '', area: e.area, itp: e.itp, line: e.line || '', tag: e.tag, location: e.location, priority: e.priority, due: e.due, photos: sentPics(e) ? [] : pics(e), photo: sentPics(e) ? '' : pics(e)[0] || '', picsSent: sentPics(e) ? pics(e).length : undefined, edited: e.edited, wx: e.wx, crew: e.crew, lost: e.lost, was: e.was, wasType: e.wasType, amendedAt: e.amendedAt, cx: e.cx || undefined, insp: e.insp || undefined }; }), removed: gone.map(function (g) { return { id: g.id, day: g.day }; }), closures: [] };
     var wx = {}; for (var wi = 0; wi < pick.length; wi++) { var fc = await wxForecast(pick[wi].day), st0 = await wxStart(pick[wi].day); if (fc || st0) wx[pick[wi].day] = Object.assign({}, fc || { day: pick[wi].day, source: 'MET Norway', hours: {} }, st0 ? { start: st0 } : {}); }
     if (Object.keys(wx).length) body.weather = wx;
     if (CL) body.close = { date: CL.date, at: CL.at, sig: CL.sig, title: CL.title, reviewer: CL.reviewer };   // Close the day (2.9): signed here
@@ -1321,7 +1452,7 @@
     var d = S.day, es = S.entries.filter(function (e) { return e.day === d; }).sort(function (a, b) { return a.time < b.time ? -1 : 1; });
     var lines = es.filter(function (e) { return e.type !== 'weather'; }), wl = es.filter(function (e) { return e.type === 'weather'; });
     var st = await wxStart(d).catch(function () { return null; });
-    var TAG = { note: 'Note', flowon: 'Clash', action: 'Action', itp: 'ITP', delay: 'Delay', instruction: 'Instruction', crew: 'Crew', visitor: 'Visitor' };
+    var TAG = { note: 'Note', flowon: 'Clash', action: 'Action', itp: 'ITP', delay: 'Delay', instruction: 'Instruction', crew: 'Crew', visitor: 'Visitor', insp: 'Inspection' };
     var wx = [st && st.sum ? 'Forecast at ' + (/^\d{1,2}:\d{2}$/.test(String(st.at)) ? st.at : hm(st.at)) + ': ' + st.sum : '', wl.map(function (e) { return 'Logged ' + hm(e.time) + ': ' + (wxWords(e.wx) || e.text); }).join(' · ')].filter(Boolean);
     var c = counts(es), lost = lines.filter(function (e) { return e.type === 'delay'; }).reduce(function (t, e) { return t + (+e.lost || 0); }, 0);
     var tot = [lines.length + ' line' + (lines.length === 1 ? '' : 's'), c.photo ? c.photo + ' photo' + (c.photo === 1 ? '' : 's') : '', c.flowon ? c.flowon + ' clash' + (c.flowon === 1 ? '' : 'es') : '', c.action ? c.action + ' action' + (c.action === 1 ? '' : 's') : '', lost ? fmtH(lost) + ' lost' : ''].filter(Boolean).join(' · ');
@@ -1618,7 +1749,7 @@
     $('proj').textContent = (S.proj.project.code || S.proj.project.name || '') + ' ▾'; meSquare();
     $('find').classList.toggle('on', S.view === 'findall');
     var was = S.shown; S.shown = S.view; document.body.classList.toggle('inday', S.view === 'day');   // 2.28: a day has one header
-    if (S.view === 'day') renderDay(); else if (S.view === 'dayprint') renderDayPrint(); else if (S.view === 'findall') renderFindAll(); else if (S.view === 'evidence') renderEvidence(); else if (S.view === 'recap') renderRecap(); else renderDays();
+    if (S.view === 'day') renderDay(); else if (S.view === 'insp') renderInsp(); else if (S.view === 'dayprint') renderDayPrint(); else if (S.view === 'findall') renderFindAll(); else if (S.view === 'evidence') renderEvidence(); else if (S.view === 'recap') renderRecap(); else renderDays();
     if (was && was !== S.view) slide(S.view === 'days' || (S.view === 'day' && was === 'dayprint') ? 'back' : 'fwd');
     stretchable();
     sync();
@@ -1651,6 +1782,7 @@
     if (S.view === 'day' && S.edit) { S.edit = null; S.as = null; renderDay(); return; }
     if (S.view === 'day' && S.findOpen) { S.findOpen = false; S.find = ''; renderDay(); return; }
     if (S.view === 'dayprint') { S.view = 'day'; render(); return; }
+    if (S.view === 'insp') { var ai = inspAct(); if (ai) { inspKeep(ai); inspSave(ai); } S.view = 'days'; S.inspId = null; render(); slide('back'); return; }   // paused: Carry on picks it up
     if (S.view !== 'days') { S.view = 'days'; S.edit = null; S.findOpen = false; S.find = ''; render(); }
   }
   window.addEventListener('popstate', function () {
@@ -1666,11 +1798,15 @@
     var pac = ev.target.closest && ev.target.closest('.pa-sw');
     if (pac) {   // an action card (2.18): tap opens or closes it; its buttons are Done and Pass on
       if (Date.now() - swipedAt < 350) return;
+      var ig = ev.target.closest('[data-inspgo]'); if (ig) { buzz(8); openInsp(ig.dataset.inspgo); return; }   // Start check / Carry on (2.32)
       var pb = ev.target.closest('.pa-d button'), pid = pac.dataset.pid;
       if (pb) { if (pb.dataset.pa === 'done') { pac.classList.remove('open'); packMark(pid); } else passSheet(pid); return; }
       if (ev.target.closest('.pa-d')) return;
       setOpenAct(S.openAct === pid ? null : pid); sync(); buzz(6); return;
     }
+    var ia = ev.target.closest && ev.target.closest('[data-inact]'); if (ia && S.view === 'insp') { inspDo(ia.dataset.inact, ia); return; }
+    var ip = ev.target.closest && ev.target.closest('[data-inph]'); if (ip && S.view === 'insp') { var aa = inspAct(), ss = aa && S.inspSt[aa.id]; if (ss) showPhotos(ss.photos.map(function (src) { return { src: src, e: {} }; }), +ip.dataset.inph); return; }
+    var ir = ev.target.closest && ev.target.closest('[data-init]'); if (ir && S.view === 'insp' && !ev.target.closest('input, button, textarea')) { var a2 = inspAct(); if (a2) { inspKeep(a2); inspSave(a2); S.inspCur = +ir.dataset.init; buzz(4); renderInsp(); } return; }
     var dfb = ev.target.closest && ev.target.closest('[data-dfl]');
     if (dfb) { S.dfl = dfb.dataset.dfl; renderDay(); buzz(4); return; }   // the day's filters (2.28)
     var t = ev.target.closest('button, [data-day], [data-e], [data-jump], [data-put], [data-line], [data-me], [data-filter], [data-fix]');
@@ -1797,6 +1933,7 @@
         if (S.view === 'day') renderDay();
       } } : null); }
     else if (act === 'load') $('proj-in').click();
+    else if (act === 'inspend') inspEnd();
     else if (act === 'me') pickMe();
     else if (act === 'demo') useDemo();
   });
@@ -1960,5 +2097,5 @@
     var fit = function () { var v = window.visualViewport; document.body.style.height = v.height + 'px'; document.body.style.transform = v.offsetTop ? 'translateY(' + v.offsetTop + 'px)' : ''; };
     window.visualViewport.addEventListener('resize', fit); window.visualViewport.addEventListener('scroll', fit); fit();
   }
-  window.BTCWalk = { parse: parse, state: S, version: VERSION, loadProjectFile: loadProjectFile, wings: wingsCheck, wingsPick: wingsPick };
+  window.BTCWalk = { parse: parse, state: S, version: VERSION, loadProjectFile: loadProjectFile, wings: wingsCheck, wingsPick: wingsPick, _t: { inspWarm: inspWarm, render: render } };
 })();
