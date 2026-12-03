@@ -71,16 +71,22 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 
 The actions kept on the phone are drawn on the home screen as soon as the app opens. Before, when BTC had nothing new, the list stayed empty until you went into a day and back (the 30-second look leaves the screen alone only once the list is drawn).
 
-## Inspections (2.32)
+## Inspections, in the chat (2.32; in the day's chat from 2.32.2)
 
-A checklist or a dimension check sent from BTC is a cyan card among your actions: its label (Checklist or
-Dimension check), the drawing as a small picture, who it's from and how many to measure or tick. A tap opens it to
-read; **Start check** goes in. Inside you stay until **End inspection**: the drawing at the top with the size being
-measured ringed, each size or item in turn (type the size or tick it, Enter or Next moves on), a photo on any of them,
-and notes with photos at any time. Back pauses it: the card says Carry on with a bar of how far you got. End sends it
-to BTC straight away (a `type: 'insp'` line, with its photos) and it goes into your Field Notes; BTC gives it back to
-whoever sent it. Nothing passes or fails: it's just recorded. The day's compile prints each one after the photos as
-"1. Inspection record: <name>". An inspection can't be swiped away.
+A checklist or a dimension check sent from BTC is a cyan card among your actions: its label, the drawing as a small
+picture, who it's from and how many to do. A tap opens it to read; **Start check** opens today's chat with the check's
+cyan bar pinned at the top (the drawing, the name, how far you've got, **End**). A tap on the bar shows the drawing full
+screen with the size being asked ringed (pinch to zoom); on a checklist, the list with its ticks. BTC asks each size or
+item as a bubble and you answer in the normal box, with the usual camera; your answer stays as your own bubble with its
+photos, and only the thread changes, so the box and the keyboard never jump. What you type is read robustly
+(`readReply`): any yes-word (y, yes, ok, okay, done, good, ✓…) ticks an item; any no-word (n/a, no, not possible,
+incomplete, can't, missing, skip…) marks it not done, keeping your words as the reason; a size reads in mm, m or cm
+(958, 958mm, 0.958 m, 95.8 cm, 1,200); `C 1200` or `C n/a no access` answers C (`3 ok` item 3 on a checklist);
+`ok, new gasket fitted` ticks with a note; anything else is a note on the check. A tap on one of your answers asks it
+again with your answer in the box to change. A photo on its own goes on the size or item being asked. Back pauses it
+(the card says Carry on); End sends it to BTC straight away (a `type: 'insp'` line with its photos) and it goes into
+your Field Notes; BTC gives it back to whoever sent it. Nothing passes or fails. The day's compile prints each one after
+the photos as "1. Inspection record: <name>". An inspection can't be swiped away.
 
 ## Field Notes, by name (2.31.1)
 The day's compiled page says **Field Notes** (as BTC calls them; no "site diary" left on screen), and **Share as PDF** names the PDF `Field Notes - Darath Ny - Thu 3 Dec 2026`, as BTC names its compiled field notes (`pdfName`).

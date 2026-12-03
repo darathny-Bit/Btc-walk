@@ -679,3 +679,48 @@ body.inday .dhead { padding-top: calc(var(--safe-t) + 8px); background: #000; }
 .pp-rt .n { text-align: right; font-variant-numeric: tabular-nums; }
 .pp-rk { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #E8590C; color: #fff; font-size: 10px; font-weight: 700; }
 .pp-rn { margin-top: 6px; font-size: 12px; } .pp-rn div { padding: 2px 0; border-top: 1px solid #E3E7EC; }
+/* 2.32.2 (Darath, 3 Dec): the inspection in the day's chat. The cyan bar is pinned under the day's head (a tap shows
+   the drawing, End sends it); BTC's questions are cyan bubbles on the left, your answers yours on the right. */
+.ibar { flex: none; position: relative; z-index: 4; display: flex; align-items: stretch; gap: 8px; margin: 8px 12px 4px; padding: 8px; border-radius: 16px; background: #10262D; border: 1px solid rgba(52,185,214,.45); }
+.ibar-o { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
+.ibar-th { flex: none; width: 58px; height: 44px; border-radius: 9px; overflow: hidden; background: #F4F1EA; display: block; }
+.ibar-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ibar-th.list { background: #13262D; border: 1px solid rgba(52,185,214,.3); display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 0 9px; }
+.ibar-th.list i { display: block; height: 4px; border-radius: 2px; background: rgba(143,224,240,.45); }
+.ibar-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ibar-k { font-size: 12px; color: #8FE0F0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ibar-k b { color: #06232B; background: #34B9D6; border-radius: 6px; padding: 1px 6px; margin-right: 6px; font-size: 11px; font-weight: 800; }
+.ibar-n { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ibar-p { display: flex; gap: 3px; }
+.ibar-p i { flex: 1; height: 4px; border-radius: 2px; background: rgba(143,224,240,.18); }
+.ibar-p i.on { background: #34B9D6; } .ibar-p i.na { background: var(--flow); } .ibar-p i.cur { background: rgba(52,185,214,.55); }
+.ibar-end { flex: none; align-self: center; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1.5px solid #34B9D6; background: transparent; color: #6FD6EC; font-size: 14px; font-weight: 800; }
+.ibar-end:active, .ibar-o:active .ibar-th { transform: scale(.97); }
+.ithread { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; }
+.ith-start { align-self: center; font-size: 12px; color: var(--muted); padding: 2px 0 4px; }
+.ib { max-width: 86%; display: flex; flex-direction: column; gap: 4px; padding: 9px 12px; font-size: 15px; line-height: 1.35; border-radius: 16px; animation: ib-in .18s var(--ease); }
+@keyframes ib-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.ib.bt { align-self: flex-start; display: block; background: #13262D; border: 1px solid rgba(52,185,214,.35); border-bottom-left-radius: 5px; color: var(--ink); }
+.ib.bt .ik { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #E8590C; color: #fff; font-size: 12px; font-weight: 800; margin-right: 2px; vertical-align: -1px; }
+.ib.bt .in-n { font-size: 12px; color: #8FE0F0; margin-right: 4px; }
+.ib.bt.ask { border-color: #34B9D6; box-shadow: 0 0 0 1px rgba(52,185,214,.35); }
+.ib.bt .ib-h { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+.ib.bt.all { color: #8FE0F0; }
+.ib.me { align-self: flex-end; border: 1px solid rgba(255,255,255,.1); background: var(--panel3); color: var(--ink); text-align: left; border-bottom-right-radius: 5px; }
+.ib.me b { font-size: 17px; }
+.ib.me.na { border-color: var(--flow-line); background: var(--flow-bg); }
+.ib.me.note { background: #1A2226; }
+.ib-k { font-size: 11.5px; font-weight: 700; color: #8FE0F0; }
+.ib.me.na .ib-k { color: var(--flow-ink); }
+.ib-tm { align-self: flex-end; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.ib-ph { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.ib-ph button { width: 96px; height: 72px; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: #222; }
+.ib-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chip.ich { background: rgba(52,185,214,.16); color: #8FE0F0; border-color: rgba(52,185,214,.4); }
+.ilist { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.ili { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+.ili.cur { background: rgba(52,185,214,.08); border-radius: 10px; }
+.ili b { display: block; font-weight: 600; } .ili small { display: block; color: var(--muted); font-size: 12.5px; }
+.ilk { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #34B9D6; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #06232B; }
+.ilk.on { background: #34B9D6; } .ilk.na { border-color: var(--flow); color: var(--flow); }
+@media (prefers-reduced-motion: reduce) { .ib { animation: none; } }
