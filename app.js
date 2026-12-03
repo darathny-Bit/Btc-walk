@@ -1452,13 +1452,13 @@
     var d = S.day, es = S.entries.filter(function (e) { return e.day === d; }).sort(function (a, b) { return a.time < b.time ? -1 : 1; });
     var lines = es.filter(function (e) { return e.type !== 'weather'; }), wl = es.filter(function (e) { return e.type === 'weather'; });
     var st = await wxStart(d).catch(function () { return null; });
-    var TAG = { note: 'Note', flowon: 'Clash', action: 'Action', itp: 'ITP', delay: 'Delay', instruction: 'Instruction', crew: 'Crew', visitor: 'Visitor', insp: 'Inspection' };
+    var TAG = { note: 'Note', flowon: 'Clash', action: 'Action', itp: 'ITP', delay: 'Delay', instruction: 'Instruction', crew: 'Crew', visitor: 'Visitor', insp: 'Check' };
     var wx = [st && st.sum ? 'Forecast at ' + (/^\d{1,2}:\d{2}$/.test(String(st.at)) ? st.at : hm(st.at)) + ': ' + st.sum : '', wl.map(function (e) { return 'Logged ' + hm(e.time) + ': ' + (wxWords(e.wx) || e.text); }).join(' · ')].filter(Boolean);
     var c = counts(es), lost = lines.filter(function (e) { return e.type === 'delay'; }).reduce(function (t, e) { return t + (+e.lost || 0); }, 0);
     var tot = [lines.length + ' line' + (lines.length === 1 ? '' : 's'), c.photo ? c.photo + ' photo' + (c.photo === 1 ? '' : 's') : '', c.flowon ? c.flowon + ' clash' + (c.flowon === 1 ? '' : 'es') : '', c.action ? c.action + ' action' + (c.action === 1 ? '' : 's') : '', lost ? fmtH(lost) + ' lost' : ''].filter(Boolean).join(' · ');
     // the page (2.9, the same design as BTC's compiled diary): weather band, the day in numbers, lines by place with each
     // line's photos under it as P1, P2…, the sign-off with your signature once the day is closed, then the photos full size
-    var pno = 0, numbered = [], other = [], last = null, crewN = 0;
+    var pno = 0, numbered = [], other = [], last = null, crewN = 0, recs = lines.filter(function (e) { return e.type === 'insp' && e.insp; });   // inspections: a record each after the photos, "1. Inspection record: <name>" (2.32, as BTC's)
     lines.filter(function (e) { return e.type === 'crew'; }).forEach(function (e) { (e.crew || []).forEach(function (x) { crewN += +x.n || 0; }); });
     var body = lines.map(function (e) {
       var pl = placeOf(e), h = '', ps = pics(e);
@@ -1467,8 +1467,9 @@
       last = pl;
       var ref = [e.itp && e.line ? e.itp + ' ' + e.line : '', e.who ? whoTxt(e.who) : '', e.party ? (e.dir === 'ours' ? '↙ from ' : '↗ chase ') + e.party : '', e.priority || '', e.due ? 'due ' + dayLabel(e.due) : '', e.type === 'delay' && e.lost ? fmtH(e.lost) + ' lost' : ''].filter(Boolean).join(' · ');
       var nums = ps.map(function (x) { pno++; numbered.push({ n: 'P' + pno, src: x, cap: hm(e.time) + (pl ? ' · ' + pl : '') + ' · ' + (TAG[e.type] || 'Note') + (e.text ? ': ' + e.text : '') }); return { n: 'P' + pno, src: x }; });
+      if (e.type === 'insp') { e._p = nums; ref = [ref, 'record ' + (recs.indexOf(e) + 1)].filter(Boolean).join(' · '); }
       var see = nums.length ? ' <b class="pp-see">see ' + nums[0].n + (nums.length > 1 ? '–' + nums[nums.length - 1].n : '') + '</b>' : '';
-      return h + '<div class="pp-l"><span class="pp-t">' + hm(e.time) + '</span><span class="pp-k k-' + esc(e.type) + '">' + esc(TAG[e.type] || 'Note') + '</span><div class="pp-b"><div>' + esc(e.text || '–') + (e.action ? ' <b>→ ' + esc(e.action) + '</b>' : '') + (e.was ? ' <i>(amended; was: ' + esc(e.was) + ')</i>' : '') + see + '</div>' +
+      return h + '<div class="pp-l"><span class="pp-t">' + hm(e.time) + '</span><span class="pp-k k-' + esc(e.type) + '">' + esc(TAG[e.type] || 'Note') + '</span><div class="pp-b"><div>' + esc(e.type === 'insp' && e.insp ? (e.insp.kind === 'dims' ? 'Dimension check' : 'Checklist') + ': ' + (e.insp.name || '') + (e.insp.dwg ? ' on ' + e.insp.dwg : '') : e.text || '–') + (e.action ? ' <b>→ ' + esc(e.action) + '</b>' : '') + (e.was ? ' <i>(amended; was: ' + esc(e.was) + ')</i>' : '') + see + '</div>' +
         (ref ? '<div class="pp-r">' + esc(ref) + '</div>' : '') + (nums.length ? '<div class="pp-th">' + nums.map(function (x) { return '<span><img src="' + x.src + '" alt=""><b>' + x.n + '</b></span>'; }).join('') + '</div>' : '') + '</div></div>';
     }).join('');
     var times = lines.map(function (e) { return hm(e.time); }).sort(), me = myPerson(), closed = (S.closed || {})[d];
@@ -1485,7 +1486,13 @@
       (numbered.length ? '<p class="pp-note">' + (numbered.length === 1 ? 'P1 is' : 'P1–P' + numbered.length + ' are') + ' printed full size after the sign-off.</p>' : '') + sgn +
       (numbered.length || other.length ? '<div class="pp-photos"><h2>Photos</h2>' + numbered.map(function (x) { return '<figure><span><img src="' + x.src + '" alt=""><b>' + x.n + '</b></span><figcaption><b>' + x.n + '</b> · ' + esc(x.cap) + '</figcaption></figure>'; }).join('') +
         (other.length ? '<h2>Other photos from the day</h2><div class="pp-ph">' + other.map(function (x) { return '<img src="' + x.src + '" alt="">'; }).join('') + '</div>' : '') + '</div>' : '') +
+      recs.map(function (e, i) { var r = e.insp, ps = e._p || [], pr = function (ks) { return (ks || []).map(function (k) { return ps[k] ? ps[k].n : ''; }).filter(Boolean).join(', '); }, dims = r.kind === 'dims';
+        return '<div class="pp-rec"><h2>' + (i + 1) + '. Inspection record: ' + esc(r.name || '') + '</h2><div class="pp-rm">' + esc([dims ? 'Dimension check' : 'Checklist', r.dwg ? 'drawing ' + r.dwg : '', r.from ? 'asked by ' + r.from : '', r.started ? 'started ' + hm(r.started) : '', r.ended ? 'ended ' + hm(r.ended) : ''].filter(Boolean).join(' · ')) + '</div>' +
+          '<table class="pp-rt"><tr><th></th>' + (dims ? '<th class="n">Drawing</th><th class="n">Measured</th>' : '<th>Item</th>') + '<th>Note</th><th class="n">Photos</th></tr>' + (r.items || []).map(function (x) {
+            return '<tr><td>' + (dims ? '<span class="pp-rk">' + esc(x.k) + '</span>' : (x.done ? '✓' : '○')) + '</td>' + (dims ? '<td class="n">' + esc(x.drawn || '') + '</td><td class="n"><b>' + (x.v ? esc(x.v) : '<i>not measured</i>') + '</b></td>' : '<td>' + esc(x.t || '') + (x.done ? '' : ' <i>(not ticked)</i>') + '</td>') + '<td>' + esc(x.note || '') + '</td><td class="n">' + esc(pr(x.ph)) + '</td></tr>'; }).join('') + '</table>' +
+          ((r.notes || []).length ? '<div class="pp-rn">' + r.notes.map(function (n) { var q = pr(n.ph); return '<div><b>' + hm(n.time) + '</b> ' + esc(n.t || '') + (q ? ' <i>(' + esc(q) + ')</i>' : '') + '</div>'; }).join('') + '</div>' : '') + '</div>'; }).join('') +
       '<div class="pp-foot">Compiled ' + esc(dayLabel(today())) + ' ' + hm(new Date().toISOString()) + ' from BTC Walk' + (closedDay(S.day) ? '' : ' · day still open') + '</div></div>';
+    recs.forEach(function (e) { delete e._p; });
     if (S.view !== 'dayprint') return;
     main.innerHTML = '<div class="dhead noprint"><button type="button" class="icon" data-act="back" aria-label="Back to the day"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>' +
       '<span class="t"><b>Compile this day</b><span>' + esc(dayLabel(d)) + ' · ' + esc(tot) + '</span></span></div><div class="scroll"><div class="pad pp-wrap">' + html + '</div></div>' +

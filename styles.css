@@ -669,3 +669,13 @@ body.inday .dhead { padding-top: calc(var(--safe-t) + 8px); background: #000; }
 .in-add { flex: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: #34B9D6; color: #06232B; font: 800 14px var(--font); cursor: pointer; }
 .in-warn { color: #F2B65A; }
 @media (prefers-reduced-motion: reduce) { .in-hl { transition: none; } }
+/* 2.32 the day's compile: an inspection record after the photos, as BTC's */
+.pp-rec { margin-top: 18px; break-inside: avoid; }
+.pp-rec h2 { margin: 0 0 2px; font-size: 15px; color: #004972; }
+.pp-rm { color: #4A5864; font-size: 11px; margin-bottom: 6px; }
+.pp-rt { width: 100%; border-collapse: collapse; font-size: 12px; }
+.pp-rt th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #4A5864; padding: 3px 6px 3px 0; }
+.pp-rt td { padding: 4px 6px 4px 0; border-top: 1px solid #E3E7EC; vertical-align: top; }
+.pp-rt .n { text-align: right; font-variant-numeric: tabular-nums; }
+.pp-rk { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #E8590C; color: #fff; font-size: 10px; font-weight: 700; }
+.pp-rn { margin-top: 6px; font-size: 12px; } .pp-rn div { padding: 2px 0; border-top: 1px solid #E3E7EC; }
