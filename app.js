@@ -5,7 +5,7 @@
    the phone follows the job BTC sends and moves to a new one by itself (2.29). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.34';
+  var VERSION = '2.35';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
@@ -832,7 +832,7 @@
       var sids = {}; sn.forEach(function (s) { sids[s.id + '|' + s.at] = 1; });
       S.packSeen = (S.packSeen || []).map(function (s) { return sids[s.id + '|' + s.at] ? Object.assign({}, s, { sent: at }) : s; }); await kvSet('packSeen:' + S.proj.project.id, S.packSeen);
       var cids = {}; ch.forEach(function (c) { cids[c.id + '|' + c.at] = 1; });
-      if (ch.length) { S.packChased = (S.packChased || []).map(function (c) { return cids[c.id + '|' + c.at] ? Object.assign({}, c, { sent: at }) : c; }).filter(function (c) { return !c.sent || Date.now() - new Date(c.at) < 864e5; }); await kvSet('packChased:' + S.proj.project.id, S.packChased); }
+      if (ch.length) { S.packChased = (S.packChased || []).map(function (c) { return cids[c.id + '|' + c.at] ? Object.assign({}, c, { sent: at }) : c; }).filter(function (c) { return !c.sent || locDay(c.at) === today(); }); await kvSet('packChased:' + S.proj.project.id, S.packChased); }
       S.syncedAt = at; if (S.view === 'days' && (acts.length || dn.length)) renderDays();
     } catch (e) { /* no signal or GitHub said no: it goes with the next try or the next ship */ }
     finally { syncBusy = false; }
@@ -978,12 +978,14 @@
   // Your chases (a reminder you own, waiting on a party: "chase @Beca ...") grouped by party, like BTC's Following up ›
   // Parties · they owe us. Tap a party for Call, Email and what they owe; swipe an item right to mark it chased today
   // (it goes to BTC and stamps the card, with Undo first); tap an item for "They've sent it", which closes it.
-  function chasedToday(a) { var t = today(); return (a.chased && a.chased.last && String(a.chased.last).slice(0, 10) === t) || (S.packChased || []).some(function (c) { return c.id === a.id && String(c.at).slice(0, 10) === t; }); }
+  // a chase's day on this phone's clock (2.35: the UTC date said "not chased yet" all morning in NZ)
+  function locDay(iso) { var d = new Date(iso); if (isNaN(d)) return String(iso || '').slice(0, 10); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function chasedToday(a) { var t = today(); return (a.chased && a.chased.last && locDay(a.chased.last) === t) || (S.packChased || []).some(function (c) { return c.id === a.id && locDay(c.at) === t; }); }
   function chaseText(a) {
     var local = (S.packChased || []).filter(function (c) { return c.id === a.id && !c.sent; }).length, n = (a.chased ? a.chased.n : 0) + local;
     if (chasedToday(a)) return 'chased today' + (n > 1 ? ' · ' + n + '×' : '');
     if (!a.chased || !a.chased.last) return 'not chased yet';
-    var d = dayDate(String(a.chased.last).slice(0, 10)); return 'chased ' + d.getDate() + ' ' + d.toLocaleDateString('en-NZ', { month: 'short' }) + (n > 1 ? ' · ' + n + '×' : '');
+    var d = dayDate(locDay(a.chased.last)); return 'chased ' + d.getDate() + ' ' + d.toLocaleDateString('en-NZ', { month: 'short' }) + (n > 1 ? ' · ' + n + '×' : '');
   }
   function contactOf(p) {
     var c = String((p && p.contact) || ''), em = (c.match(/[^\s,;<>]+@[^\s,;<>]+\.[a-z]{2,}/i) || [''])[0], ph = (c.replace(em, '').match(/\+?\d[\d\s()-]{6,}\d/) || [''])[0];
@@ -1000,6 +1002,7 @@
     var dueTxt = function (a) { if (!a.due) return { t: 'no date', c: '' }; if (a.due < t) return { t: Math.round((dayDate(t) - dayDate(a.due)) / 864e5) + ' days late', c: ' late' }; if (a.due === t) return { t: 'Due today', c: '' }; var d = dayDate(a.due); return { t: 'Due ' + d.toLocaleDateString('en-NZ', { weekday: 'short' }) + ' ' + d.getDate(), c: '' }; };
     var item = function (a) {
       var du = dueTxt(a), on = S.owItem === a.id;
+      if (a.mine === false) return '<div class="ow-sw ow-other" data-oid="' + esc(a.id) + '"><div class="ow-i"><b>' + esc(a.title) + '</b><div class="ow-m"><span class="' + du.c.trim() + '">' + du.t + '</span><span class="ow-who">' + esc(a.by || '?') + ' chasing</span><span class="ow-c">' + esc(chaseText(a)) + '</span></div></div></div>';   // someone else's chase (2.35): shown, not swiped
       return '<div class="ow-sw' + (on ? ' open' : '') + '" data-oid="' + esc(a.id) + '"><div class="ow-bg"><span>✓ Chased today</span></div><div class="ow-i">' +
         '<b>' + esc(a.title) + '</b><div class="ow-m"><span class="' + du.c.trim() + '">' + du.t + '</span><span class="ow-c' + (chasedToday(a) ? ' now' : '') + '">' + esc(chaseText(a)) + '</span></div>' +
         (on ? '<div class="ow-btns"><button type="button" class="btn" data-owdone="' + esc(a.id) + '">They’ve sent it</button>' + (chasedToday(a) ? '' : '<button type="button" class="btn" data-owchase="' + esc(a.id) + '">Chased today</button>') + '</div>' : '') + '</div></div>';
@@ -1012,12 +1015,12 @@
       if (!open) return '<div class="ow">' + head + '</div>';
       var subj = encodeURIComponent((S.proj.project.name || 'Job') + ': ' + l[0].title);
       var btns = (ct.phone || ct.email) ? '<div class="ow-ct">' + (ct.phone ? '<a class="btn" href="tel:' + esc(ct.phone) + '">Call</a>' : '') + (ct.email ? '<a class="btn" href="mailto:' + esc(ct.email) + '?subject=' + subj + '">Email</a>' : '') + '</div>' : '<div class="ow-noct">No contact saved for ' + esc(k) + ' in BTC (Project set-up › Outside parties)</div>';
-      return '<div class="ow open">' + head + btns + l.map(item).join('') + (hintLeft() ? '<div class="ow-hint">Swipe right on one: chased today · tap for more</div>' : '') + '</div>';
+      return '<div class="ow open">' + head + btns + l.map(item).join('') + (hintLeft() && l.some(function (a) { return a.mine !== false; }) ? '<div class="ow-hint">Swipe right on one of yours: chased today · tap for more</div>' : '') + '</div>';
     };
     return '<div class="sec">They owe us · ' + list.length + (late ? ' · <span class="pa-late">' + late + ' late</span>' : '') + '</div><div class="ows">' + order.map(party).join('') + '</div>';
   }
   async function oweChase(id) {
-    var a = oweList().filter(function (x) { return x.id === id; })[0]; if (!a) return;
+    var a = oweList().filter(function (x) { return x.id === id; })[0]; if (!a || a.mine === false) return;
     if (chasedToday(a)) { toast('Already chased today'); return; }
     var c = { id: a.id, file: a.file || '', at: new Date().toISOString() };
     S.packChased = (S.packChased || []).concat([c]); await kvSet('packChased:' + S.proj.project.id, S.packChased); buzz(10); S.owItem = null; renderDays(); syncSoon(6500);
@@ -1027,7 +1030,7 @@
   // swipe an item right to mark it chased (the same feel as Your actions; there's no left)
   (function () {
     var sw = null;
-    document.addEventListener('pointerdown', function (e) { var w = e.target.closest && e.target.closest('.ow-sw'); if (!w || e.target.closest('.ow-btns') || e.button > 0) return; sw = { w: w, row: w.querySelector('.ow-i'), x: e.clientX, y: e.clientY, t: Date.now(), dx: 0, on: false, id: e.pointerId }; });
+    document.addEventListener('pointerdown', function (e) { var w = e.target.closest && e.target.closest('.ow-sw'); if (!w || w.classList.contains('ow-other') || e.target.closest('.ow-btns') || e.button > 0) return; sw = { w: w, row: w.querySelector('.ow-i'), x: e.clientX, y: e.clientY, t: Date.now(), dx: 0, on: false, id: e.pointerId }; });
     document.addEventListener('pointermove', function (e) {
       if (!sw || e.pointerId !== sw.id) return;
       var dx = Math.max(0, e.clientX - sw.x), dy = e.clientY - sw.y;
@@ -2002,7 +2005,7 @@
     var owc = ev.target.closest && ev.target.closest('[data-owchase]'); if (owc) { oweChase(owc.dataset.owchase); return; }
     var owd = ev.target.closest && ev.target.closest('[data-owdone]'); if (owd) { S.owItem = null; packMark(owd.dataset.owdone); return; }
     var owh = ev.target.closest && ev.target.closest('[data-owp]'); if (owh) { S.owOpen = S.owOpen === owh.dataset.owp ? null : owh.dataset.owp; S.owItem = null; renderDays(); buzz(6); return; }
-    var owi = ev.target.closest && ev.target.closest('.ow-sw'); if (owi && !ev.target.closest('a')) { if (Date.now() - swipedAt < 350) return; S.owItem = S.owItem === owi.dataset.oid ? null : owi.dataset.oid; renderDays(); buzz(4); return; }
+    var owi = ev.target.closest && ev.target.closest('.ow-sw:not(.ow-other)'); if (owi && !ev.target.closest('a')) { if (Date.now() - swipedAt < 350) return; S.owItem = S.owItem === owi.dataset.oid ? null : owi.dataset.oid; renderDays(); buzz(4); return; }
     var ip = ev.target.closest && ev.target.closest('[data-inph]'); if (ip && inspLive()) { var aa = inspLive(), ss = S.inspSt[aa.id]; showPhotos(ss.photos.map(function (src) { return { src: src, e: { text: aa.insp.name } }; }), +ip.dataset.inph); return; }
     var ir = ev.target.closest && ev.target.closest('[data-inre]'); if (ir && inspLive()) {   // a tap on one of your answers: ask it again, your answer in the box to change
       var a2 = inspLive(), i2 = +ir.dataset.inre, y2 = S.inspSt[a2.id].items[i2]; S.inspCur = i2; S.inspRe = i2; inspPaint(true); var bx = $('box'); if (bx) { bx.value = y2 && y2.raw ? y2.raw : ''; grow(); reads(); try { bx.focus({ preventScroll: true }); } catch (e) { /* fine */ } } buzz(4); return; }

@@ -136,6 +136,7 @@ const PACK = () => { const d = (n) => { const x = new Date(); x.setDate(x.getDat
     { id: 'c2', file: 'f', title: 'RFI 14: decanter plinth dimensions', kind: 'chase', waitingOn: 'Beca', prio: 2, due: d(-3), given: ago(24 * 6), party: { name: 'Beca', role: 'Designer', contact: 'Sam Patel, 021 555 0142, sam.patel@beca.example' } },
     { id: 'c3', file: 'f', title: 'Comments on the blower submittal', kind: 'chase', waitingOn: 'Beca', prio: 2, due: d(4), given: ago(30), chased: { last: ago(96), n: 1 }, party: { name: 'Beca', role: 'Designer', contact: 'Sam Patel, 021 555 0142, sam.patel@beca.example' } },
     { id: 'c4', file: 'f', title: 'Discharge consent sign-off for the outfall shutdown', kind: 'chase', waitingOn: 'Dragon District Council', prio: 2, due: d(-1), given: ago(24 * 8), party: { name: 'Dragon District Council', role: 'Consenting', contact: 'consents@council.example' } },
+    { id: 'c6', file: 'f', title: 'Odour cover hold-down detail', kind: 'chase', mine: false, by: 'RC', byName: 'Raf C', waitingOn: 'Beca', prio: 2, due: d(2), party: { name: 'Beca', role: 'Designer', contact: 'Sam Patel, 021 555 0142, sam.patel@beca.example' } },
     { id: 'c5', file: 'f', title: 'Decanter FAT report', kind: 'chase', waitingOn: 'Alfa Laval', prio: 3, due: d(6), given: ago(24 * 2), party: { name: 'Alfa Laval', role: 'Supplier: decanter', contact: '' } },
   ] }; };
 

@@ -67,6 +67,9 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 ## @all-m&e (2.15)
 `@all` is everyone in the job; `@all-m&e`, `@all-structures`, `@all-civil` (any team's name, letters and digits only) is everyone in that team. The project file carries the job's `teams: [{ id, name }]`; the line goes as `who: 'all-<team id>'` and BTC expands it. The @ list offers each team.
 
+## The whole job's chases, and today on the phone's clock (2.35, BTC 2.94.2)
+They owe us shows every open chase on the job, like Following up › Whole team on the PC: someone else's is marked with who is chasing it (`mine: false`, `by`) and can't be swiped or closed here; only your own can. A chase's day is worked out on the phone's own clock (`locDay`), so a chase made in an NZ morning says "chased today", not "not chased yet".
+
 ## Every team's ITPs, each from its own Build (2.34, BTC 2.94, Darath 6 Dec)
 Each team's Build sends its own areas, ITPs and clashes to btc-drop as `projects/<job hash>-<team hash>.btcteam` (`{ format: 'btcteam', made, project: { id }, team: { id, name }, areas, flowons }`; a job without teams sends one with team id `job`), beside the job file (`projects/<job hash>.btcpack`: people, parties, teams). The phone (`projSync` → `jobsFromDrop`, `jobWithParts`) reads GitHub and Cloudflare both, keeps the newest copy of each file (a copy on Cloudflare can be old when the work laptop couldn't reach it), and builds the job's areas from each team's part in the job's team order, an area name another team already has as `Aeration · Structures` (the same rule as Build). A team with no part yet keeps what the job file has for it. An ITP gone from a team's Build is gone from that team's next part, so it goes from the phones. Each file is unlocked once per version (`S.dropMemo`). `tools/testJobFromTeamParts.mjs`.
 
