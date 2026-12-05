@@ -36,7 +36,7 @@ const CHECK = () => {
   const opac = (e) => { let o = 1; for (let n = e; n; n = n.parentElement) o *= +getComputedStyle(n).opacity; return o; };
   const rgb = (c) => { c = String(c); const m = c.match(/[\d.]+/g); if (!m || m.length < 3) return null; const k = /^color\(srgb/.test(c) ? 255 : 1; return { r: +m[0] * k, g: +m[1] * k, b: +m[2] * k, a: m[3] == null ? 1 : +m[3] }; };
   const L = (c) => { const f = (v) => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b); };
-  const media = (e) => !!e.closest('img,video,canvas,svg,.paper,.pa-bg,[data-paper]');   // the day's page is paper, printed as it is; a card's swipe colours sit under it on purpose
+  const media = (e) => !!e.closest('img,video,canvas,svg,.paper,.pa-bg,.ow-bg,[data-paper]');   // the day's page is paper, printed as it is; a card's swipe colours sit under it on purpose
   // the colour under an element: blend see-through backgrounds down to the first solid one
   const bgOf = (e) => { const stack = []; for (let n = e; n; n = n.parentElement) { const s = getComputedStyle(n); if (s.backgroundImage !== 'none' && n !== e && !/gradient/.test(s.backgroundImage)) return null; const c = rgb(s.backgroundColor); if (c && c.a > 0) { stack.push(c); if (c.a > 0.95) break; } } let base = { r: 0, g: 0, b: 0 }; for (let i = stack.length - 1; i >= 0; i--) { const c = stack[i]; base = { r: c.r * c.a + base.r * (1 - c.a), g: c.g * c.a + base.g * (1 - c.a), b: c.b * c.a + base.b * (1 - c.a) }; } return base; };
   const name = (e) => { const c = typeof e.className === 'string' ? e.className.trim().split(/\s+/).slice(0, 2).join('.') : ''; return (e.id ? '#' + e.id : e.tagName.toLowerCase() + (c ? '.' + c : '')) + ' “' + (e.innerText || e.value || e.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 40) + '”'; };
@@ -65,7 +65,7 @@ const CHECK = () => {
     // words that should be on one line but wrap (short buttons, chips, tags)
     if ((e.tagName === 'BUTTON' || /\b(btn|chip|tag|as|tool|pill)\b/.test(typeof e.className === 'string' ? e.className : '')) && own) {
       const tn = [...e.childNodes].find((c) => c.nodeType === 3 && c.textContent.trim()); const words = tn ? tn.textContent.trim() : '';
-      if (words && words.length < 22 && !e.closest('.e, .list, .evrow, .day, .pa-sw')) { const rg = document.createRange(); rg.selectNodeContents(tn); const tops = new Set([...rg.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top))); if (tops.size > 1) add('wrap', e, 'a short button or chip wraps onto two lines'); }
+      if (words && words.length < 22 && !e.closest('.e, .list, .evrow, .day, .pa-sw, .ow-sw')) { const rg = document.createRange(); rg.selectNodeContents(tn); const tops = new Set([...rg.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top))); if (tops.size > 1) add('wrap', e, 'a short button or chip wraps onto two lines'); }
     }
     // text jammed against the edge of the screen
     if (own) { const tb = textBox(e); if (tb && /ellipsis/.test(s.textOverflow)) { tb.left = Math.max(tb.left, r.left); tb.right = Math.min(tb.right, r.right); } if (tb && (tb.left < 10 || tb.right > W - 10) && whole(e, tb) && !e.closest('.sug, .dfl, .filters')) add('edge', e, 'words touch the edge of the screen (' + Math.round(tb.left) + '–' + Math.round(tb.right) + ' of ' + W + ')'); }
@@ -117,8 +117,9 @@ async function photos(p, n) {   // as if picked from the phone: n site photos on
   }, n); await wait(p, 1500);
 }
 async function swipe(p, sel, dx) {   // a finger drag across a card
+  await p.locator(sel).first().evaluate((el) => el.scrollIntoView({ block: 'center' })); await wait(p, 300);   // clear of the bars, as a thumb would
   const b = await p.locator(sel).first().boundingBox(); if (!b) throw new Error('no card to swipe');
-  const y = b.y + b.height / 2, x0 = b.x + b.width / 2; await p.mouse.move(x0, y); await p.mouse.down();
+  const y = b.y + b.height / 2, x0 = b.x + Math.min(40, b.width / 4); await p.mouse.move(x0, y); await p.mouse.down();
   for (let i = 1; i <= 12; i++) { await p.mouse.move(x0 + dx * i / 12, y); await wait(p, 16); } await p.mouse.up(); await wait(p, 700);
 }
 // Your actions come from BTC in a pack; the demo has none, so the agent gives it a realistic one
@@ -130,6 +131,12 @@ const PACK = () => { const d = (n) => { const x = new Date(); x.setDate(x.getDat
     { id: 'a4', file: 'f', title: 'O&M manuals for the blowers', raisedBy: 'Beca', prio: 2, due: d(6), given: ago(24 * 4) },
     { id: 'a5', file: 'f', title: 'Replace the isolator label on RAS pump 2', prio: 3, given: ago(24 * 2) },
     { id: 'a6', file: 'f', title: 'Toolbox talk on confined space entry', prio: 2, due: d(1), given: ago(5), fresh: { by: 'NH', at: ago(1), nudge: true } },
+    // They owe us: your chases, by party
+    { id: 'c1', file: 'f', title: 'Cable schedule rev C', kind: 'chase', waitingOn: 'Beca', prio: 1, due: d(-9), given: ago(24 * 12), chased: { last: ago(72), n: 2 }, party: { name: 'Beca', role: 'Designer', contact: 'Sam Patel, 021 555 0142, sam.patel@beca.example' } },
+    { id: 'c2', file: 'f', title: 'RFI 14: decanter plinth dimensions', kind: 'chase', waitingOn: 'Beca', prio: 2, due: d(-3), given: ago(24 * 6), party: { name: 'Beca', role: 'Designer', contact: 'Sam Patel, 021 555 0142, sam.patel@beca.example' } },
+    { id: 'c3', file: 'f', title: 'Comments on the blower submittal', kind: 'chase', waitingOn: 'Beca', prio: 2, due: d(4), given: ago(30), chased: { last: ago(96), n: 1 }, party: { name: 'Beca', role: 'Designer', contact: 'Sam Patel, 021 555 0142, sam.patel@beca.example' } },
+    { id: 'c4', file: 'f', title: 'Discharge consent sign-off for the outfall shutdown', kind: 'chase', waitingOn: 'Dragon District Council', prio: 2, due: d(-1), given: ago(24 * 8), party: { name: 'Dragon District Council', role: 'Consenting', contact: 'consents@council.example' } },
+    { id: 'c5', file: 'f', title: 'Decanter FAT report', kind: 'chase', waitingOn: 'Alfa Laval', prio: 3, due: d(6), given: ago(24 * 2), party: { name: 'Alfa Laval', role: 'Supplier: decanter', contact: '' } },
   ] }; };
 
 const STEPS = [
@@ -140,7 +147,12 @@ const STEPS = [
   ['every action', async (p) => { await tap(p, '.pa-sw.open .pa-t'); const more = p.locator('.pa-more, [data-act="packall"]'); if (await more.count()) await tap(p, more.first()); }],
   ['swiped done, Undo', async (p) => swipe(p, '.pa-sw >> nth=2', 260)],
   ['pass it on', async (p) => { await wait(p, 6500); await tap(p, '.pa-sw >> nth=3'); await tap(p, '.pa-sw.open [data-pa="pass"]'); }],
-  ['home, scrolled down', async (p) => { await closeSheet(p); await p.evaluate(() => { const s = document.querySelector('.scroll'); s && s.scrollTo(0, 99999); }); await wait(p, 400); }],
+  ['they owe us', async (p) => { await closeSheet(p); await p.evaluate(() => { const s = document.querySelector('.scroll'); const o = document.querySelector('.ows'); if (s && o) s.scrollTo(0, o.offsetTop - 120); }); await wait(p, 400); }],
+  ['a party opened', async (p) => tap(p, '[data-owp="Beca"]')],
+  ['chased today, Undo', async (p) => swipe(p, '.ow-sw >> nth=1', 260)],
+  ['an item opened', async (p) => { await wait(p, 6500); await tap(p, '.ow-sw >> nth=2'); }],
+  ['a party with no contact', async (p) => { await tap(p, '[data-owp="Alfa Laval"]'); }],
+  ['home, scrolled down', async (p) => { await p.evaluate(() => { const b = document.querySelector('[data-act="owclose"]'); b && b.click(); }); await wait(p, 300); await closeSheet(p); await p.evaluate(() => { const s = document.querySelector('.scroll'); s && s.scrollTo(0, 99999); }); await wait(p, 400); }],
   // Settings
   ['settings', async (p) => { await p.evaluate(() => document.querySelector('.scroll')?.scrollTo(0, 0)); await tap(p, '#more'); }],
   ['settings, further down', async (p) => { await p.evaluate(() => { const s = [...document.querySelectorAll('#sheet *')].find((n) => n.scrollHeight > n.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)); s && s.scrollTo(0, 99999); }); await wait(p, 400); }],

@@ -67,6 +67,9 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 ## @all-m&e (2.15)
 `@all` is everyone in the job; `@all-m&e`, `@all-structures`, `@all-civil` (any team's name, letters and digits only) is everyone in that team. The project file carries the job's `teams: [{ id, name }]`; the line goes as `who: 'all-<team id>'` and BTC expands it. The @ list offers each team.
 
+## They owe us (2.33, Darath 5 Dec)
+The things you're chasing from outside parties (a `chase @Beca …` you raised in BTC: yours, nobody else's) sit under Your actions as **They owe us**, one row per party: their initials, role, how many are late and how many there are, worst first. Tap a party for **Call** and **Email** (from their contact in BTC's Outside parties) and what they owe, each with how late it is and when you last chased it ("chased today", "chased 2 Dec · 2×", "not chased yet"). **Swipe one right** when you've chased it: it says *Chased Beca today* with Undo, and goes to BTC on the next actions file (`actionsChased`, also on Close Day), which stamps the card once a day. Tap one for **They've sent it**, which closes it like Done. While a party is open, Your actions folds to one line with **Show**; with only chases open, Your actions doesn't show at all. The pack carries `kind: 'chase'`, `party: { name, role, contact }` and `chased: { last, n }`; what was chased here waits in `packChased:<job>` until it's sent.
+
 ## Your actions show as soon as it opens (2.32.1)
 
 The actions kept on the phone are drawn on the home screen as soon as the app opens. Before, when BTC had nothing new, the list stayed empty until you went into a day and back (the 30-second look leaves the screen alone only once the list is drawn).

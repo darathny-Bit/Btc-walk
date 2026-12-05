@@ -5,7 +5,7 @@
    the phone follows the job BTC sends and moves to a new one by itself (2.29). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.32.4';
+  var VERSION = '2.33';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
@@ -317,7 +317,7 @@
     var open = toClose(ds, t).sort(function (a, b) { return a.day < b.day ? -1 : 1; }), sending = ds.filter(function (d) { return d.unshipped && closedDay(d.day); });
     if (open.length) { var od = dayDate(open[0].day); html += '<div class="bar-warn">' + (open.length === 1 ? esc(dayLabel(open[0].day)) + ' isn’t closed' : open.length + ' days aren’t closed') + '<button type="button" data-act="closeday" data-v="' + open[0].day + '">Close ' + WD[od.getDay()] + ' ' + od.getDate() + '</button></div>'; }
     else if (ds.length && !waiting.length) html += '<div class="allclear"><i>' + TICK.replace('currentColor', '#7BE0A6') + '</i><div><b>All clear</b><span>Everything is in BTC. Nothing waiting.</span></div></div>';
-    html += packHtml();
+    html += packHtml(); html += oweHtml();
     if (ds.length) { var nI = itpLinesDone(wk.es); html += '<div class="tools"><button type="button" class="tool" data-act="recap"><b>Week ' + weekNo(t) + '</b><span>' + wk.es.length + ' line' + (wk.es.length === 1 ? '' : 's') + ' · ' + wc.photo + ' photo' + (wc.photo === 1 ? '' : 's') + '</span></button><button type="button" class="tool i" data-act="evidence"><b>Evidence</b><span>' + (nI ? nI + ' ITP line' + (nI === 1 ? '' : 's') + ' this week' : 'Photos by ITP line') + '</span></button></div>'; }
     var cutoff = addDays(t, -6), recent = ds.filter(function (d) { return d.day >= cutoff; }), earlier = ds.filter(function (d) { return d.day < cutoff; });
     var card = function (d) {
@@ -742,6 +742,7 @@
     var first = !S.pack; if (!S.pack) S.pack = (await kvGet('pack:' + S.proj.project.id)) || null;   // 2.32.1: the actions kept on the phone, read once the app opens: always drawn
     S.packDone = (await kvGet('packDone:' + S.proj.project.id)) || [];
     S.packSeen = (await kvGet('packSeen:' + S.proj.project.id)) || [];
+    S.packChased = (await kvGet('packChased:' + S.proj.project.id)) || [];   // They owe us: chased here, waiting to go to BTC (2.33)
     S.inspEnded = (await kvGet('inspEnded:' + S.proj.project.id)) || {};
     inspWarm();
     syncSoon(2000);   // anything left from no signal goes now
@@ -764,7 +765,9 @@
     } catch (e) { S.packErr = (e && e.message) || 'No signal'; if (!quiet) toast(S.packErr, true); }
     if (S.view === 'days' && !(quiet && same && !first)) renderDays();
   }
-  function packList() { var done = {}; (S.packDone || []).forEach(function (d) { done[d.id] = 1; }); Object.keys(S.inspEnded || {}).forEach(function (k) { done[k] = 1; }); return ((S.pack && S.pack.actions) || []).filter(function (a) { return !done[a.id]; }); }
+  function packList() { return packAll().filter(function (a) { return a.kind !== 'chase'; }); }   // 2.33: chases live in They owe us
+  function oweList() { return packAll().filter(function (a) { return a.kind === 'chase'; }); }
+  function packAll() { var done = {}; (S.packDone || []).forEach(function (d) { done[d.id] = 1; }); Object.keys(S.inspEnded || {}).forEach(function (k) { done[k] = 1; }); return ((S.pack && S.pack.actions) || []).filter(function (a) { return !done[a.id]; }); }
   // Ageing and NEW (2.12, the same as BTC's board): purple when given, brown at 7 days; NEW glows until you open it (2.22)
   function ageOf(a) { var g = a.given ? (Date.now() - new Date(a.given)) / 864e5 : 0; return isNaN(g) ? 0 : Math.max(0, Math.min(1, g / 7)); }
   function isFresh(a) { if (!a.fresh || !a.fresh.at || Date.now() - new Date(a.fresh.at) > 12 * 36e5) return false; return !(S.packSeen || []).some(function (s) { return s.id === a.id && s.at >= a.fresh.at; }); }
@@ -806,8 +809,9 @@
     var acts = S.entries.filter(function (e) { if ((e.type !== 'action' && e.type !== 'insp' && !clashy(e.type)) || e.shipped || (e.synced && !(e.amendedAt && e.amendedAt > e.synced))) return false; if (!old(e.amendedAt || e.time)) { later = true; return false; } return true; });
     var dn = (S.packDone || []).filter(function (d) { if (d.sent) return false; if (!old(d.at)) { later = true; return false; } return true; });
     var sn = (S.packSeen || []).filter(function (s) { return !s.sent; });
+    var ch = (S.packChased || []).filter(function (c) { if (c.sent) return false; if (!old(c.at)) { later = true; return false; } return true; });   // They owe us (2.33)
     if (later) syncSoon(3000);
-    if (!acts.length && !dn.length && !sn.length) return;
+    if (!acts.length && !dn.length && !sn.length && !ch.length) return;
     var body = { format: FORMAT, v: 1, kind: 'actions', project: { id: S.proj.project.id, code: S.proj.project.code, name: S.proj.project.name }, shippedBy: { name: S.me.name, handle: S.me.handle }, shippedAt: new Date().toISOString(), app: 'BTC Walk ' + VERSION,
       walks: [], removed: [], closures: [],
       entries: acts.map(function (e) { return { id: e.id, day: e.day, time: e.time, type: e.type, raw: e.raw, text: e.text, action: e.action, who: e.who, party: e.party || '', dir: e.dir || '', area: e.area, itp: e.itp, line: e.line || '', tag: e.tag, location: e.location, priority: e.priority, due: e.due, photos: actPics(e) ? pics(e) : [], picsSent: !actPics(e) && e.picsSent && e.picsSent === picSig(e) ? pics(e).length : undefined, edited: e.edited, was: e.was, amendedAt: e.amendedAt, cx: e.cx || undefined, insp: e.insp || undefined, afterReview: e.afterReview || undefined }; }) };
@@ -815,6 +819,7 @@
     if (d1.length) body.actionsDone = d1.map(function (d) { return { id: d.id, file: d.file, at: d.at, p0: d.p0 }; });
     if (d2.length) body.actionsPassed = d2.map(function (d) { return { id: d.id, file: d.file, at: d.at, to: d.to }; });
     if (sn.length) body.actionsSeen = sn.map(function (s) { return { id: s.id, file: s.file, at: s.at }; });
+    if (ch.length) body.actionsChased = ch.map(function (c) { return { id: c.id, file: c.file, at: c.at }; });
     var n = new Date(), name = (S.proj.project.code || 'BTC').replace(/[^A-Za-z0-9]+/g, '') + '_' + S.me.handle + '_' + today() + '_' + String(n.getHours()).padStart(2, '0') + String(n.getMinutes()).padStart(2, '0') + String(n.getSeconds()).padStart(2, '0') + '_actions.btcwalk.txt';
     syncBusy = true;
     try {
@@ -826,6 +831,8 @@
       S.packDone = (S.packDone || []).map(function (d) { return ids[d.id + '|' + d.at] ? Object.assign({}, d, { sent: at }) : d; }); await kvSet('packDone:' + S.proj.project.id, S.packDone);
       var sids = {}; sn.forEach(function (s) { sids[s.id + '|' + s.at] = 1; });
       S.packSeen = (S.packSeen || []).map(function (s) { return sids[s.id + '|' + s.at] ? Object.assign({}, s, { sent: at }) : s; }); await kvSet('packSeen:' + S.proj.project.id, S.packSeen);
+      var cids = {}; ch.forEach(function (c) { cids[c.id + '|' + c.at] = 1; });
+      if (ch.length) { S.packChased = (S.packChased || []).map(function (c) { return cids[c.id + '|' + c.at] ? Object.assign({}, c, { sent: at }) : c; }).filter(function (c) { return !c.sent || Date.now() - new Date(c.at) < 864e5; }); await kvSet('packChased:' + S.proj.project.id, S.packChased); }
       S.syncedAt = at; if (S.view === 'days' && (acts.length || dn.length)) renderDays();
     } catch (e) { /* no signal or GitHub said no: it goes with the next try or the next ship */ }
     finally { syncBusy = false; }
@@ -928,6 +935,8 @@
     list = list.slice().sort(function (a, b) { return (a.prio === 0 ? 0 : 1) - (b.prio === 0 ? 0 : 1) || (isFresh(b) ? 1 : 0) - (isFresh(a) ? 1 : 0); });   // P0 first (2.23), then NEW (2.12)
     if (S.openAct && !list.some(function (a) { return a.id === S.openAct; })) S.openAct = null;
     var show = S.packAll ? list : list.slice(0, 4);
+    if (!list.length && !S.packErr && oweList().length) return '';   // only chases open: They owe us says it all
+    if (S.owOpen && oweList().length) return '<div class="sec pa-fold">Your actions' + (list.length ? ' · ' + list.length + (late ? ' · <span class="pa-late">' + late + ' late</span>' : '') : '') + '<button type="button" class="pa-show" data-act="owclose">Show</button></div>';
     // Quiet cards (2.13): plain tiles like the rest of the app; age is a small dot and a day count, NEW a thin violet edge
     var dueOf = function (a) {
       if (!a.due) return { txt: '', cls: '' };
@@ -959,11 +968,80 @@
     };
     return '<div class="sec">Your actions' + (list.length ? ' · ' + list.length + (late ? ' · <span class="pa-late">' + late + ' late</span>' : '') : '') + '</div>' +
       (S.packErr && !S.pack ? '<div class="bar-warn">' + esc(S.packErr) + '</div>' : '') +
-      (list.length ? '<div class="pas">' + show.map(row).join('') + (list.length > 4 ? '<button type="button" class="pa-more" data-act="packall">' + (S.packAll ? 'Show fewer' : 'All ' + list.length) + '</button>' : '') + '</div>' : S.pack ? '<div class="allclear"><div><b>Nothing open</b><span>No actions or chases for you in BTC.</span></div></div>' : '') +
+      (list.length ? '<div class="pas">' + show.map(row).join('') + (list.length > 4 ? '<button type="button" class="pa-more" data-act="packall">' + (S.packAll ? 'Show fewer' : 'All ' + list.length) + '</button>' : '') + '</div>' : S.pack && !oweList().length ? '<div class="allclear"><div><b>Nothing open</b><span>No actions or chases for you in BTC.</span></div></div>' : '') +
       (list.some(function (a) { return !a.insp; }) && hintLeft() ? '<div class="pa-hint">Tap to open · swipe right: done · left: pass on</div>' : '') +
       (function () { var w = (S.packDone || []).filter(function (d) { return !d.sent; }), nd = w.filter(function (d) { return !d.to; }).length, np = w.length - nd;
         return w.length ? '<div class="bar-info">' + [nd ? nd + ' done' : '', np ? np + ' passed on' : ''].filter(Boolean).join(', ') + ' here · ' + (dropReady(S.packCfg) ? 'goes to BTC as soon as there’s signal' : 'goes to BTC when you close the day') + '</div>' : ''; })();
   }
+
+  // ---------- They owe us (2.33, Darath 5 Dec) ----------
+  // Your chases (a reminder you own, waiting on a party: "chase @Beca ...") grouped by party, like BTC's Following up ›
+  // Parties · they owe us. Tap a party for Call, Email and what they owe; swipe an item right to mark it chased today
+  // (it goes to BTC and stamps the card, with Undo first); tap an item for "They've sent it", which closes it.
+  function chasedToday(a) { var t = today(); return (a.chased && a.chased.last && String(a.chased.last).slice(0, 10) === t) || (S.packChased || []).some(function (c) { return c.id === a.id && String(c.at).slice(0, 10) === t; }); }
+  function chaseText(a) {
+    var local = (S.packChased || []).filter(function (c) { return c.id === a.id && !c.sent; }).length, n = (a.chased ? a.chased.n : 0) + local;
+    if (chasedToday(a)) return 'chased today' + (n > 1 ? ' · ' + n + '×' : '');
+    if (!a.chased || !a.chased.last) return 'not chased yet';
+    var d = dayDate(String(a.chased.last).slice(0, 10)); return 'chased ' + d.getDate() + ' ' + d.toLocaleDateString('en-NZ', { month: 'short' }) + (n > 1 ? ' · ' + n + '×' : '');
+  }
+  function contactOf(p) {
+    var c = String((p && p.contact) || ''), em = (c.match(/[^\s,;<>]+@[^\s,;<>]+\.[a-z]{2,}/i) || [''])[0], ph = (c.replace(em, '').match(/\+?\d[\d\s()-]{6,}\d/) || [''])[0];
+    return { email: em, phone: ph.replace(/[^\d+]/g, '') };
+  }
+  function oweHtml() {
+    var list = oweList(); if (!list.length) return '';
+    var t = today(), groups = {}, order = [];
+    list.forEach(function (a) { var k = (a.party && a.party.name) || a.waitingOn || 'Someone'; if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(a); });
+    var lateOf = function (l) { return l.filter(function (a) { return a.due && a.due < t; }).length; };
+    order.sort(function (x, y) { return lateOf(groups[y]) - lateOf(groups[x]) || groups[y].length - groups[x].length; });
+    var late = lateOf(list);
+    if (S.owOpen && !groups[S.owOpen]) S.owOpen = null;
+    var dueTxt = function (a) { if (!a.due) return { t: 'no date', c: '' }; if (a.due < t) return { t: Math.round((dayDate(t) - dayDate(a.due)) / 864e5) + ' days late', c: ' late' }; if (a.due === t) return { t: 'Due today', c: '' }; var d = dayDate(a.due); return { t: 'Due ' + d.toLocaleDateString('en-NZ', { weekday: 'short' }) + ' ' + d.getDate(), c: '' }; };
+    var item = function (a) {
+      var du = dueTxt(a), on = S.owItem === a.id;
+      return '<div class="ow-sw' + (on ? ' open' : '') + '" data-oid="' + esc(a.id) + '"><div class="ow-bg"><span>✓ Chased today</span></div><div class="ow-i">' +
+        '<b>' + esc(a.title) + '</b><div class="ow-m"><span class="' + du.c.trim() + '">' + du.t + '</span><span class="ow-c' + (chasedToday(a) ? ' now' : '') + '">' + esc(chaseText(a)) + '</span></div>' +
+        (on ? '<div class="ow-btns"><button type="button" class="btn" data-owdone="' + esc(a.id) + '">They’ve sent it</button>' + (chasedToday(a) ? '' : '<button type="button" class="btn" data-owchase="' + esc(a.id) + '">Chased today</button>') + '</div>' : '') + '</div></div>';
+    };
+    var party = function (k) {
+      var l = groups[k].slice().sort(function (x, y) { return String(x.due || '9').localeCompare(String(y.due || '9')); }), ln = lateOf(l), open = S.owOpen === k, p = l[0].party || { name: k }, ct = contactOf(p);
+      var ini = k.replace(/[^A-Za-z ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase() || '?';
+      var head = '<button type="button" class="ow-h" data-owp="' + esc(k) + '" aria-expanded="' + open + '"><span class="ow-av">' + esc(ini) + '</span><span class="ow-n"><b>' + esc(k) + '</b><span>' + esc(p.role || 'Outside party') + '</span></span>' +
+        '<span class="ow-late' + (ln ? '' : ' none') + '">' + (ln ? ln + ' late' : 'none late') + '</span>' + (open ? '' : '<span class="ow-cnt">' + l.length + '</span>') + '<span class="ow-chev' + (open ? ' up' : '') + '"></span></button>';
+      if (!open) return '<div class="ow">' + head + '</div>';
+      var subj = encodeURIComponent((S.proj.project.name || 'Job') + ': ' + l[0].title);
+      var btns = (ct.phone || ct.email) ? '<div class="ow-ct">' + (ct.phone ? '<a class="btn" href="tel:' + esc(ct.phone) + '">Call</a>' : '') + (ct.email ? '<a class="btn" href="mailto:' + esc(ct.email) + '?subject=' + subj + '">Email</a>' : '') + '</div>' : '<div class="ow-noct">No contact saved for ' + esc(k) + ' in BTC (Project set-up › Outside parties)</div>';
+      return '<div class="ow open">' + head + btns + l.map(item).join('') + (hintLeft() ? '<div class="ow-hint">Swipe right on one: chased today · tap for more</div>' : '') + '</div>';
+    };
+    return '<div class="sec">They owe us · ' + list.length + (late ? ' · <span class="pa-late">' + late + ' late</span>' : '') + '</div><div class="ows">' + order.map(party).join('') + '</div>';
+  }
+  async function oweChase(id) {
+    var a = oweList().filter(function (x) { return x.id === id; })[0]; if (!a) return;
+    if (chasedToday(a)) { toast('Already chased today'); return; }
+    var c = { id: a.id, file: a.file || '', at: new Date().toISOString() };
+    S.packChased = (S.packChased || []).concat([c]); await kvSet('packChased:' + S.proj.project.id, S.packChased); buzz(10); S.owItem = null; renderDays(); syncSoon(6500);
+    var who = (a.party && a.party.name) || a.waitingOn || 'them';
+    toast('Chased ' + who + ' today', false, { label: 'Undo', ms: 6000, fn: async function () { S.packChased = S.packChased.filter(function (x) { return !(x.id === c.id && x.at === c.at && !x.sent); }); await kvSet('packChased:' + S.proj.project.id, S.packChased); renderDays(); } });
+  }
+  // swipe an item right to mark it chased (the same feel as Your actions; there's no left)
+  (function () {
+    var sw = null;
+    document.addEventListener('pointerdown', function (e) { var w = e.target.closest && e.target.closest('.ow-sw'); if (!w || e.target.closest('.ow-btns') || e.button > 0) return; sw = { w: w, row: w.querySelector('.ow-i'), x: e.clientX, y: e.clientY, t: Date.now(), dx: 0, on: false, id: e.pointerId }; });
+    document.addEventListener('pointermove', function (e) {
+      if (!sw || e.pointerId !== sw.id) return;
+      var dx = Math.max(0, e.clientX - sw.x), dy = e.clientY - sw.y;
+      if (!sw.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(e.clientX - sw.x)) { sw = null; return; } if (dx < 10) return; sw.on = true; sw.row.style.transition = 'none'; try { sw.w.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } }
+      sw.dx = dx; sw.row.style.transform = 'translateX(' + dx + 'px)';
+      var go = dx > sw.w.offsetWidth / 3; if (go !== sw.w.classList.contains('go')) { sw.w.classList.toggle('go', go); if (go) buzz(8); }
+    });
+    document.addEventListener('pointerup', function (e) {
+      if (!sw || e.pointerId !== sw.id) return; var s = sw; sw = null; if (!s.on) return; swipedAt = Date.now();
+      var far = s.dx > s.w.offsetWidth / 3 || (s.dx > 60 && Date.now() - s.t < 250); s.row.style.transition = '';
+      if (far) { s.row.style.transform = 'translateX(110%)'; setTimeout(function () { oweChase(s.w.dataset.oid); }, MOTION ? 160 : 0); } else { s.row.style.transform = ''; s.w.classList.remove('go'); }
+    });
+    document.addEventListener('pointercancel', function () { if (sw) { sw.row.style.transition = ''; sw.row.style.transform = ''; sw.w.classList.remove('go'); sw = null; } });
+  })();
 
   // ---------- inspections (2.32, Darath 3 Dec) ----------
   // A dimension check (from Markup in BTC) or a checklist (from BTC's add box) comes in your actions as a cyan card.
@@ -1185,6 +1263,7 @@
     if (CL) body.close = { date: CL.date, at: CL.at, sig: CL.sig, title: CL.title, reviewer: CL.reviewer };   // Close the day (2.9): signed here
     var dn = (S.packDone || []).filter(function (d) { return !d.sent; }); if (dn.some(function (d) { return !d.to; })) body.actionsDone = dn.filter(function (d) { return !d.to; }).map(function (d) { return { id: d.id, file: d.file, at: d.at, p0: d.p0 }; });   // ticked on site (2.8)
     if (dn.some(function (d) { return d.to; })) body.actionsPassed = dn.filter(function (d) { return d.to; }).map(function (d) { return { id: d.id, file: d.file, at: d.at, to: d.to }; });   // swiped left, passed on (2.11)
+    var chs = (S.packChased || []).filter(function (c) { return !c.sent; }); if (chs.length) body.actionsChased = chs.map(function (c) { return { id: c.id, file: c.file, at: c.at }; });   // chased (2.33)
     var np2 = (S.newParties || []).filter(function (x) { return !(S.proj.parties || []).some(function (y) { return key(y.name) === key(x.name); }); });
     if (np2.length) body.parties = np2.map(function (x) { return { name: x.name, role: x.role || '', contact: x.contact || '' }; });   // new to BTC (2.4)   // the forecast BTC needs to draw the job's weather (2.1); logged weather goes as lines
     var name = fileName(pick);
@@ -1205,6 +1284,7 @@
     for (var i = 0; i < es.length; i++) { es[i].shipped = true; es[i].shippedAt = at; await putEntry(es[i]); }
     for (var wd in wx) await kvSet('wxsent:' + S.proj.project.id + ':' + wd, wx[wd].at || at);   // BTC has this day's weather now (2.7)
     if (dn.length) { S.packDone = (S.packDone || []).map(function (d) { return d.sent ? d : Object.assign({}, d, { sent: at }); }); await kvSet('packDone:' + S.proj.project.id, S.packDone); }
+    if (chs.length) { S.packChased = (S.packChased || []).map(function (c) { return c.sent ? c : Object.assign({}, c, { sent: at }); }); await kvSet('packChased:' + S.proj.project.id, S.packChased); }
     await wxRecalc();
     if (gone.length) { S.gone = (S.gone || []).filter(function (g) { return !pickDays[g.day]; }); await kvSet('gone:' + S.proj.project.id, S.gone); }
     S.shipPick = null;
@@ -1878,6 +1958,10 @@
       if (ev.target.closest('.pa-d')) return;
       setOpenAct(S.openAct === pid ? null : pid); sync(); buzz(6); return;
     }
+    var owc = ev.target.closest && ev.target.closest('[data-owchase]'); if (owc) { oweChase(owc.dataset.owchase); return; }
+    var owd = ev.target.closest && ev.target.closest('[data-owdone]'); if (owd) { S.owItem = null; packMark(owd.dataset.owdone); return; }
+    var owh = ev.target.closest && ev.target.closest('[data-owp]'); if (owh) { S.owOpen = S.owOpen === owh.dataset.owp ? null : owh.dataset.owp; S.owItem = null; renderDays(); buzz(6); return; }
+    var owi = ev.target.closest && ev.target.closest('.ow-sw'); if (owi && !ev.target.closest('a')) { if (Date.now() - swipedAt < 350) return; S.owItem = S.owItem === owi.dataset.oid ? null : owi.dataset.oid; renderDays(); buzz(4); return; }
     var ip = ev.target.closest && ev.target.closest('[data-inph]'); if (ip && inspLive()) { var aa = inspLive(), ss = S.inspSt[aa.id]; showPhotos(ss.photos.map(function (src) { return { src: src, e: { text: aa.insp.name } }; }), +ip.dataset.inph); return; }
     var ir = ev.target.closest && ev.target.closest('[data-inre]'); if (ir && inspLive()) {   // a tap on one of your answers: ask it again, your answer in the box to change
       var a2 = inspLive(), i2 = +ir.dataset.inre, y2 = S.inspSt[a2.id].items[i2]; S.inspCur = i2; S.inspRe = i2; inspPaint(true); var bx = $('box'); if (bx) { bx.value = y2 && y2.raw ? y2.raw : ''; grow(); reads(); try { bx.focus({ preventScroll: true }); } catch (e) { /* fine */ } } buzz(4); return; }
@@ -1944,6 +2028,7 @@
     else if (act === 'jobcheck') { toast('Looking for your job in BTC…'); await projSync(true); if (sheetOpen()) jobsSheet(); }
     else if (act === 'howto') howTo();
     else if (act === 'packall') { S.packAll = !S.packAll; renderDays(); }
+    else if (act === 'owclose') { S.owOpen = null; S.owItem = null; renderDays(); }
     else if (act === 'pksave') {
       var c0 = (await kvGet('packs')) || {}, k0 = ($('pk-key') || {}).value || '', p0 = (($('pk-pass') || {}).value || '').trim();
       k0 = k0.trim(); if (k0) { if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(k0)) { toast('That doesn’t look like a GitHub key (github_pat_…).', true); return; } c0.key = k0; }
