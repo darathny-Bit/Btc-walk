@@ -5,7 +5,7 @@
    the phone follows the job BTC sends and moves to a new one by itself (2.29). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.33';
+  var VERSION = '2.34';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
@@ -1389,22 +1389,30 @@
     S.projAt = Date.now();
     var H = { Authorization: 'Bearer ' + cfg.key, 'X-GitHub-Api-Version': '2022-11-28' }, base = 'https://api.github.com/repos/' + PACK_REPO + '/contents/';
     try {
-      var way = dropWay(cfg), jobs = [], done = false;
-      if (way.cf) {   // Cloudflare first (2.30); GitHub if it can't
-        try { var cd = cfDrop(cfg), cl = (await cd.list('projects')).filter(function (f) { return /\.btcpack$/.test(f.name); });
-          for (var c = 0; c < cl.length; c++) { try { var ct = await cd.get(cl[c].path); if (ct == null) continue; var cp = await packUnlock(ct, cfg.pass); if (cp && cp.format === PFORMAT && cp.project && cp.project.id) jobs.push(cp); } catch (e) { /* not ours, or an old password */ } }
-          done = jobs.length > 0 || !way.gh;
+      // 2.34: GitHub and Cloudflare both, the newest copy of each file wins (the work laptop can't always reach Cloudflare, so
+      // a copy there can be old); each team's own part (.btcteam) and the job file (.btcpack); unlocked once per version.
+      var way = dropWay(cfg), files = [], reached = false, want = /\.(btcpack|btcteam)$/;
+      S.dropMemo = S.dropMemo || {};
+      var take = async function (path, stamp, getText) {
+        var k = path + '|' + stamp;
+        if (!(k in S.dropMemo)) { var t = await getText(); if (t == null) return; S.dropMemo[k] = await packUnlock(t, cfg.pass).catch(function () { return 0; }); }
+        if (S.dropMemo[k]) files.push(S.dropMemo[k]);
+      };
+      if (way.cf) {
+        try { var cd = cfDrop(cfg), cl = (await cd.list('projects')).filter(function (f) { return want.test(f.name); }); reached = true;
+          for (var c = 0; c < cl.length; c++) { try { await take(cl[c].path, (cl[c].at || '') + ':' + (cl[c].size || ''), function () { return cd.get(cl[c].path); }); } catch (e) { /* not ours, or an old password */ } }
         } catch (e) { if (!way.gh) throw e; }
       }
-      if (!done) {
-      var r = await fetch(base + 'projects', { headers: Object.assign({ Accept: 'application/vnd.github+json' }, H), cache: 'no-store' });
-      if (r.status === 404) { if (manual) toast('No job from BTC yet: opening the job in BTC’s Build sends it.', true); return; }
-      if (!r.ok) { if (manual) toast(r.status === 401 ? 'GitHub turned the key down: check it in Settings › BTC.' : 'GitHub answered ' + r.status + ': try again shortly.', true); return; }
-      var list = (await r.json()).filter(function (f) { return f.type === 'file' && /\.btcpack$/.test(f.name); });
-      for (var i = 0; i < list.length; i++) {
-        try { var rr = await fetch(base + list[i].path, { headers: Object.assign({ Accept: 'application/vnd.github.raw' }, H), cache: 'no-store' }); if (!rr.ok) continue; var p = await packUnlock(await rr.text(), cfg.pass); if (p && p.format === PFORMAT && p.project && p.project.id) jobs.push(p); } catch (e) { /* not ours, or an old password */ }
+      if (way.gh) {
+        var r = await fetch(base + 'projects', { headers: Object.assign({ Accept: 'application/vnd.github+json' }, H), cache: 'no-store' });
+        if (r.status === 404 && !reached) { if (manual) toast('No job from BTC yet: opening the job in BTC’s Build sends it.', true); return; }
+        if (!r.ok && r.status !== 404 && !reached) { if (manual) toast(r.status === 401 ? 'GitHub turned the key down: check it in Settings › BTC.' : 'GitHub answered ' + r.status + ': try again shortly.', true); return; }
+        var list = r.ok ? (await r.json()).filter(function (f) { return f.type === 'file' && want.test(f.name); }) : [];
+        for (var i = 0; i < list.length; i++) {
+          try { await take(list[i].path, list[i].sha, async function () { var rr = await fetch(base + list[i].path, { headers: Object.assign({ Accept: 'application/vnd.github.raw' }, H), cache: 'no-store' }); return rr.ok ? rr.text() : null; }); } catch (e) { /* not ours, or an old password */ }
+        }
       }
-      }
+      var jobs = jobsFromDrop(files);
       jobs.sort(function (a, b) { return String(b.made || '').localeCompare(String(a.made || '')); });
       S.jobsAll = jobs; S.jobsAt = Date.now();
       if (!jobs.length) { if (manual) toast('No job from BTC opens with this team password.', true); return; }
@@ -1418,6 +1426,39 @@
       if (cur && !fresh.length && !manual && !byId(cur.project.id)) { /* a job loaded by hand that BTC doesn't send, and nothing new: leave it */ }
       await takeProject(want, false, cur ? cur.project.name : '');
     } catch (e) { if (manual) toast('Couldn’t reach BTC: try again when you have signal.', true); }
+  }
+  // The job from what btc-drop holds (2.34, Darath 6 Dec): the newest job file for each job, with each team's ITPs from that
+  // team's own part, sent by its own Build; a team with no part yet keeps what the job file has for it. Teams in the job's
+  // order and an area name two teams share as "Aeration · Structures", the same as Build, so filing finds its way back.
+  function jobsFromDrop(files) {
+    var newest = function (a, b) { return !a || String(b.made || '') > String(a.made || '') ? b : a; }, jobs = {}, parts = {};
+    files.forEach(function (f) {
+      if (!f || !f.project || !f.project.id) return;
+      if (f.format === PFORMAT) jobs[f.project.id] = newest(jobs[f.project.id], f);
+      else if (f.format === 'btcteam' && f.team && f.team.id) { var k = f.project.id + '|' + f.team.id; parts[k] = newest(parts[k], f); }
+    });
+    return Object.keys(jobs).map(function (id) { return jobWithParts(jobs[id], Object.keys(parts).filter(function (k) { return parts[k].project.id === id; }).map(function (k) { return parts[k]; })); });
+  }
+  function jobWithParts(j, parts) {
+    if (!parts.length) return j;
+    var lc = function (v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); };
+    var byTeam = {}; parts.forEach(function (p) { byTeam[p.team.id] = p; });
+    var multi = j.teams && j.teams.length > 1, order = multi ? j.teams.map(function (t) { return { id: t.id, name: t.name }; }) : [{ id: 'job', name: '' }];
+    parts.forEach(function (p) { if (!order.some(function (t) { return t.id === p.team.id; })) order.push({ id: p.team.id, name: p.team.name || '' }); });
+    var bare = function (a) { var n = String(a.name || ''), sfx = a.team ? ' · ' + a.team : ''; return sfx && n.slice(-sfx.length) === sfx ? n.slice(0, -sfx.length) : n; };
+    var areas = [], flowons = [], used = {}, made = j.made || '';
+    order.forEach(function (t) {
+      var p = byTeam[t.id], ownJob = !multi || order.length === 1;
+      var src = p ? (p.areas || []) : (j.areas || []).filter(function (a) { return ownJob ? !a.team || a.team === t.name : a.team === t.name; }).map(function (a) { return { name: bare(a), itps: a.itps }; });
+      var fl = p ? (p.flowons || []) : (j.flowons || []).filter(function (f) { return ownJob ? !f.team || f.team === t.name : f.team === t.name; });
+      if (p && String(p.made || '') > made) made = p.made;
+      src.forEach(function (a) {
+        var name = a.name; if (used[lc(name)] && t.name) name = a.name + ' · ' + t.name;
+        used[lc(name)] = 1; areas.push(multi ? { name: name, team: t.name, itps: a.itps || [] } : { name: name, itps: a.itps || [] });
+      });
+      fl.forEach(function (f) { flowons.push(multi ? Object.assign({}, f, { team: t.name }) : f); });
+    });
+    return Object.assign({}, j, { areas: areas, flowons: flowons, made: made, parts: parts.length });
   }
   var whenLabel = function (iso) { if (!iso) return '?'; var d = iso.slice(0, 10); return (d === today() ? 'today' : dayLabel(d)) + ', ' + hm(iso); };
   // the job's teams (2.15, from the project file): @all-m&e, @all-structures
@@ -2258,5 +2299,5 @@
     var fit = function () { var v = window.visualViewport; document.body.style.height = v.height + 'px'; document.body.style.transform = v.offsetTop ? 'translateY(' + v.offsetTop + 'px)' : ''; };
     window.visualViewport.addEventListener('resize', fit); window.visualViewport.addEventListener('scroll', fit); fit();
   }
-  window.BTCWalk = { parse: parse, state: S, version: VERSION, render: function () { render(); }, loadProjectFile: loadProjectFile, wings: wingsCheck, wingsPick: wingsPick, _t: { inspWarm: inspWarm, render: render, kvSet: kvSet, kvGet: kvGet, readReply: readReply, sizeOf: sizeOf } };
+  window.BTCWalk = { parse: parse, state: S, version: VERSION, render: function () { render(); }, loadProjectFile: loadProjectFile, wings: wingsCheck, wingsPick: wingsPick, _t: { jobsFromDrop: jobsFromDrop, inspWarm: inspWarm, render: render, kvSet: kvSet, kvGet: kvGet, readReply: readReply, sizeOf: sizeOf } };
 })();
