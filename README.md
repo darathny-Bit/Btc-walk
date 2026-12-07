@@ -67,6 +67,11 @@ iOS 27 lays a hazy glass over the top of home-screen web apps. On an iPhone or i
 ## @all-m&e (2.15)
 `@all` is everyone in the job; `@all-m&e`, `@all-structures`, `@all-civil` (any team's name, letters and digits only) is everyone in that team. The project file carries the job's `teams: [{ id, name }]`; the line goes as `who: 'all-<team id>'` and BTC expands it. The @ list offers each team.
 
+## One job is one job, and Forget a job (2.36, BTC 3.11, Darath 7 Dec)
+Before BTC 3.11 each PC sent the job under its own record of it, so the same job came to the phone once per PC (and again each time a PC joined the job afresh): Settings › Job listed it three times. BTC 3.11 sends the job under the job's own id, the same on every PC (`project.shared: true`, and `was: [<that PC's old id>]`), and takes its old copy out of btc-drop. The phone folds any older copy into it (`foldOldCopies`: by its id in `was`, else by the same name), and once, for each old copy (`carried`), moves its lines, you and whatever was waiting to go to the job's one copy (`carryOver`, `mergeKept`), and moves anything still sitting in that copy's btc-drop inbox to the job's inbox (`inboxMove`), so nothing sent while BTC read another PC's inbox is left behind. A copy with nothing newer to fold into stays as it is.
+
+**Forget a job:** Settings › Job › **Edit**, then **Forget** on a job you don't use (not the one you're on), with Undo. It goes from the list and its lines stay on the phone; it comes back only if BTC sends it again, which a job deleted in BTC never does (`jobsForgot: { <job id>: <when> }`, `jobsShown`). `tools/testOneJob.mjs`.
+
 ## The whole job's chases, and today on the phone's clock (2.35, BTC 2.94.2)
 They owe us shows every open chase on the job, like Following up › Whole team on the PC: someone else's is marked with who is chasing it (`mine: false`, `by`) and can't be swiped or closed here; only your own can. A chase's day is worked out on the phone's own clock (`locDay`), so a chase made in an NZ morning says "chased today", not "not chased yet".
 

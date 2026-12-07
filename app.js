@@ -5,7 +5,7 @@
    the phone follows the job BTC sends and moves to a new one by itself (2.29). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.35';
+  var VERSION = '2.36';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
@@ -626,6 +626,7 @@
     return {
       get: function (p) { return call('GET', '/o/' + enc(p)).then(function (r) { return r.status === 404 ? null : need(r).text(); }); },
       put: function (p, text) { return call('PUT', '/o/' + enc(p), text).then(function (r) { need(r); return true; }); },
+      del: function (p) { return call('DELETE', '/o/' + enc(p)).then(function (r) { if (r.status !== 404) need(r); return true; }); },   // 2.36: moving what an old copy's inbox still holds
       list: function (d) { return call('GET', '/l/' + enc(String(d).replace(/\/?$/, '/'))).then(function (r) { return need(r).json(); }); },
       ping: function () { return call('GET', '/ping').then(function (r) { return need(r).json(); }); },
       // push (2.30): the Worker's public key, this phone's subscription, and a buzz for someone else
@@ -1415,16 +1416,23 @@
           try { await take(list[i].path, list[i].sha, async function () { var rr = await fetch(base + list[i].path, { headers: Object.assign({ Accept: 'application/vnd.github.raw' }, H), cache: 'no-store' }); return rr.ok ? rr.text() : null; }); } catch (e) { /* not ours, or an old password */ }
         }
       }
-      var jobs = jobsFromDrop(files);
+      // 2.36 (BTC 3.11, Darath 7 Dec): one job is one job. Before BTC 3.11 each PC sent the job under its own id, so the same
+      // job came here once per PC; those old copies fold into the job's one copy, and a job forgotten here stays hidden.
+      var jobs = jobsShown(foldOldCopies(jobsFromDrop(files)), (await kvGet('jobsForgot')) || {});
       jobs.sort(function (a, b) { return String(b.made || '').localeCompare(String(a.made || '')); });
       S.jobsAll = jobs; S.jobsAt = Date.now();
       if (!jobs.length) { if (manual) toast('No job from BTC opens with this team password.', true); return; }
-      var known = (await kvGet('jobsKnown')) || [], fresh = jobs.filter(function (j) { return known.indexOf(j.project.id) < 0; });
-      await kvSet('jobsKnown', jobs.map(function (j) { return j.project.id; }).concat(known.filter(function (id) { return !jobs.some(function (j) { return j.project.id === id; }); })));
-      var pin = await kvGet('jobPin'), byId = function (id) { return jobs.filter(function (j) { return j.project.id === id; })[0]; };
+      var ids = function (j) { return [j.project.id].concat(j.aliases || []); };
+      var known = (await kvGet('jobsKnown')) || [], fresh = jobs.filter(function (j) { return !ids(j).some(function (id) { return known.indexOf(id) >= 0; }); });
+      var allIds = []; jobs.forEach(function (j) { allIds = allIds.concat(ids(j)); });
+      await kvSet('jobsKnown', allIds.concat(known.filter(function (id) { return allIds.indexOf(id) < 0; })));
+      var pin = await kvGet('jobPin'), byId = function (id) { return jobs.filter(function (j) { return ids(j).indexOf(id) >= 0; })[0]; };
+      var cur = S.proj && !S.proj.demo ? S.proj : null;
       var want = fresh.length ? fresh[0] : (pin && byId(pin)) || jobs[0];
       if (fresh.length) await kvSet('jobPin', null);
-      var cur = S.proj && !S.proj.demo ? S.proj : null;
+      // the job this phone is on was an old copy: its lines, you and what's waiting to go carry over to the one copy
+      if (cur && !fresh.length && byId(cur.project.id) && byId(cur.project.id).project.id !== cur.project.id && (!pin || byId(pin) === byId(cur.project.id))) want = byId(cur.project.id);
+      if (want.aliases && want.aliases.length) { var moved = await carryOver(want); if (cur && want.aliases.indexOf(cur.project.id) >= 0) { if (pin) await kvSet('jobPin', want.project.id); await takeProject(want, false); toast(want.project.name + ' is one job again: ' + (moved ? moved + ' line' + (moved === 1 ? '' : 's') + ' carried over, ' : '') + 'nothing lost.'); return; } }
       if (cur && cur.project.id === want.project.id) { if ((want.made || '') > (cur.made || '')) await takeProject(want, true); else if (manual) toast('Up to date: ' + want.project.name + ', from BTC ' + whenLabel(want.made) + '.'); return; }
       if (cur && !fresh.length && !manual && !byId(cur.project.id)) { /* a job loaded by hand that BTC doesn't send, and nothing new: leave it */ }
       await takeProject(want, false, cur ? cur.project.name : '');
@@ -1462,6 +1470,74 @@
       fl.forEach(function (f) { flowons.push(multi ? Object.assign({}, f, { team: t.name }) : f); });
     });
     return Object.assign({}, j, { areas: areas, flowons: flowons, made: made, parts: parts.length });
+  }
+  // BTC 3.11 sends a job under the job's own id (project.shared, and was: the sending PC's old id). An older copy (no
+  // shared) of the same job, by its id in was or by the same name, is folded in: left out of the list, its id kept in
+  // aliases so the phone knows where its lines belong. A copy with no newer one to fold into stays as it is.
+  function foldOldCopies(jobs) {
+    var lc = function (v) { return String(v || '').trim().toLowerCase(); };
+    var one = jobs.filter(function (j) { return j.project.shared; }).map(function (j) { return Object.assign({}, j, { aliases: [] }); });
+    var out = one.slice();
+    jobs.filter(function (j) { return !j.project.shared; }).forEach(function (j) {
+      var to = one.filter(function (o) { return (o.project.was || []).indexOf(j.project.id) >= 0; })[0] || one.filter(function (o) { return lc(o.project.name) === lc(j.project.name); })[0];
+      if (to) { if (to.aliases.indexOf(j.project.id) < 0) to.aliases.push(j.project.id); } else out.push(j);
+    });
+    one.forEach(function (o) { (o.project.was || []).forEach(function (id) { if (o.aliases.indexOf(id) < 0) o.aliases.push(id); }); });
+    return out;
+  }
+  // Forget a job (2.36, Darath 7 Dec): Settings › Job › Edit. It stays off the list until BTC sends it again (a job deleted
+  // in BTC never is); its lines stay on the phone. forgot: { <job id>: <when> }
+  function jobsShown(jobs, forgot) { return jobs.filter(function (j) { var at = forgot[j.project.id]; return !at || String(j.made || '') > at; }); }
+  // An old copy's lines, you, your actions' ticks and anything waiting to go move to the job's one copy, once per old id;
+  // what an old copy's btc-drop inbox still holds (sent while BTC read another PC's inbox) moves to the job's inbox.
+  async function carryOver(job) {
+    var moved = 0, to = job.project.id, done = (await kvGet('carried')) || {};
+    for (var i = 0; i < job.aliases.length; i++) {
+      var from = job.aliases[i]; if (done[from]) continue;
+      var es = await allEntries(from);
+      for (var k = 0; k < es.length; k++) { es[k].proj = to; await putEntry(es[k]); moved++; }
+      var keys = await tx('kv', 'readonly', function (st) { return st.getAllKeys(); });
+      for (var n = 0; n < keys.length; n++) {
+        var key = String(keys[n]), cut = key.length - from.length - 1;
+        if (cut <= 0 || key.slice(cut) !== ':' + from) continue;
+        var nk = key.slice(0, cut + 1) + to, a = await kvGet(key), b = await kvGet(nk);
+        await kvSet(nk, mergeKept(b, a));
+      }
+      if (await inboxMove(from, to)) done[from] = new Date().toISOString();
+      await kvSet('carried', done);
+    }
+    return moved;
+  }
+  // what the job's copy has wins; lists are put together (each thing once)
+  function mergeKept(have, old) {
+    if (have == null) return old;
+    if (Array.isArray(have) && Array.isArray(old)) { var seen = {}, out = []; have.concat(old).forEach(function (x) { var k = x && x.id ? 'i' + x.id : 'j' + JSON.stringify(x); if (!seen[k]) { seen[k] = 1; out.push(x); } }); return out; }
+    return have;
+  }
+  async function inboxMove(from, to) {
+    var cfg = S.packCfg || (await kvGet('packs')) || {}; if (!dropReady(cfg) || !navigator.onLine) return false;
+    var way = dropWay(cfg), a = (await sha256hex('btc-job:' + from)).slice(0, 16), b = (await sha256hex('btc-job:' + to)).slice(0, 16), ok = true;
+    if (way.cf) {
+      try { var cd = cfDrop(cfg), cl = (await cd.list('inbox/' + a)).filter(function (f) { return /\.lock$/.test(f.name); });
+        for (var c = 0; c < cl.length; c++) { var t = await cd.get(cl[c].path); if (t != null) await cd.put('inbox/' + b + '/' + cl[c].name, t); await cd.del(cl[c].path); }
+      } catch (e) { ok = false; }
+    }
+    if (way.gh) {
+      var H = { Authorization: 'Bearer ' + cfg.key, 'X-GitHub-Api-Version': '2022-11-28' }, base = 'https://api.github.com/repos/' + PACK_REPO + '/contents/';
+      try {
+        var r = await fetch(base + 'inbox/' + a, { headers: Object.assign({ Accept: 'application/vnd.github+json' }, H), cache: 'no-store' });
+        if (r.ok) {
+          var list = (await r.json()).filter(function (f) { return f.type === 'file' && /\.lock$/.test(f.name); });
+          for (var i = 0; i < list.length; i++) {
+            var raw = await fetch(base + list[i].path, { headers: Object.assign({ Accept: 'application/vnd.github.raw' }, H), cache: 'no-store' }); if (!raw.ok) { ok = false; continue; }
+            var txt = await raw.text(), dst = base + 'inbox/' + b + '/' + encodeURIComponent(list[i].name), got = await fetch(dst, { headers: Object.assign({ Accept: 'application/vnd.github+json' }, H), cache: 'no-store' });
+            if (!got.ok) { var put = await fetch(dst, { method: 'PUT', cache: 'no-store', headers: Object.assign({ Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }, H), body: JSON.stringify({ message: 'moved to the job (2.36)', content: b64(new TextEncoder().encode(txt)) }) }); if (!put.ok) { ok = false; continue; } }
+            await fetch(base + list[i].path, { method: 'DELETE', cache: 'no-store', headers: Object.assign({ Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }, H), body: JSON.stringify({ message: 'moved to the job (2.36)', sha: list[i].sha }) });
+          }
+        } else if (r.status !== 404) ok = false;
+      } catch (e) { ok = false; }
+    }
+    return ok;
   }
   var whenLabel = function (iso) { if (!iso) return '?'; var d = iso.slice(0, 10); return (d === today() ? 'today' : dayLabel(d)) + ', ' + hm(iso); };
   // the job's teams (2.15, from the project file): @all-m&e, @all-structures
@@ -1510,11 +1586,26 @@
       '<p class="st-foot">' + n + ' line' + (n === 1 ? '' : 's') + ' for this job on this phone. Keep BTC Walk on your Home Screen so the phone keeps them.</p>');
   }
   function jobsSheet() {
-    var jobs = S.jobsAll || [], p = S.proj;
-    sheet('<div class="grip"></div><h2>Job</h2><p>The phone follows the job BTC sends. A new job in BTC comes here by itself; pick another to switch back.</p>' +
-      (jobs.length ? '<div class="list">' + jobs.map(function (j, k) { var here = p && !p.demo && p.project.id === j.project.id; return '<button type="button" data-job="' + k + '"><span class="lt"><b>' + esc(j.project.name) + '</b><span>Updated ' + esc(whenLabel(j.made)) + ' · ' + (j.areas || []).length + ' areas · ' + (j.people || []).length + ' people</span></span>' + (here ? '<span class="tag live">HERE</span>' : '<span class="chev" aria-hidden="true">›</span>') + '</button>'; }).join('') + '</div>' : '<p>' + (S.packCfg && S.packCfg.key ? 'Looking for jobs from BTC…' : 'Connect to BTC first: Settings › BTC.') + '</p>') +
-      '<button type="button" class="btn primary" data-act="jobcheck" style="min-height:52px">Check now</button>');
+    var jobs = S.jobsAll || [], p = S.proj, ed = !!S.jobsEdit, many = jobs.filter(function (j) { return !(p && !p.demo && p.project.id === j.project.id); }).length > 0;
+    sheet('<div class="grip"></div><div class="jb-head"><h2>Job</h2>' + (many || ed ? '<button type="button" class="jb-edit" data-act="jobsedit">' + (ed ? 'Done' : 'Edit') + '</button>' : '') + '</div><p>' + (ed ? 'Forget a job you don’t use: it goes from this list, and its lines stay on this phone. It comes back if BTC sends it again.' : 'The phone follows the job BTC sends. A new job in BTC comes here by itself; pick another to switch back.') + '</p>' +
+      (jobs.length ? '<div class="list">' + jobs.map(function (j, k) { var here = p && !p.demo && p.project.id === j.project.id; return '<button type="button" ' + (ed && !here ? 'data-forget' : 'data-job') + '="' + k + '"' + (ed && here ? ' disabled' : '') + '><span class="lt"><b>' + esc(j.project.name) + '</b><span>Updated ' + esc(whenLabel(j.made)) + ' · ' + (j.areas || []).length + ' areas · ' + (j.people || []).length + ' people</span></span>' + (here ? '<span class="tag live">HERE</span>' : ed ? '<span class="jb-forget">Forget</span>' : '<span class="chev" aria-hidden="true">›</span>') + '</button>'; }).join('') + '</div>' : '<p>' + (S.packCfg && S.packCfg.key ? 'Looking for jobs from BTC…' : 'Connect to BTC first: Settings › BTC.') + '</p>') +
+      (ed ? '' : '<button type="button" class="btn primary" data-act="jobcheck" style="min-height:52px">Check now</button>'));
     if (!jobs.length && S.packCfg && S.packCfg.key) projSync(true).then(function () { if ((S.jobsAll || []).length) jobsSheet(); });
+  }
+  // Forget: off the list now, Undo for 6 seconds; the job's lines stay on the phone (2.36)
+  async function forgetJob(j) {
+    if (!j || (S.proj && !S.proj.demo && S.proj.project.id === j.project.id)) return;
+    var forgot = (await kvGet('jobsForgot')) || {}, ids = [j.project.id].concat(j.aliases || []), was = {};
+    ids.forEach(function (id) { was[id] = forgot[id]; forgot[id] = new Date().toISOString(); });
+    await kvSet('jobsForgot', forgot);
+    var keep = S.jobsAll; S.jobsAll = (S.jobsAll || []).filter(function (x) { return x !== j; });
+    var left = (await allEntries(j.project.id)).filter(function (e) { return !e.shipped; }).length;
+    if (!S.jobsAll.filter(function (x) { return !(S.proj && S.proj.project.id === x.project.id); }).length) S.jobsEdit = false;
+    buzz(10); jobsSheet();
+    toast('Forgot ' + j.project.name + (left ? '. Its ' + left + ' unsent line' + (left === 1 ? '' : 's') + ' stay on this phone' : ''), false, { label: 'Undo', ms: 6000, fn: async function () {
+      var f = (await kvGet('jobsForgot')) || {}; ids.forEach(function (id) { if (was[id]) f[id] = was[id]; else delete f[id]; }); await kvSet('jobsForgot', f);
+      S.jobsAll = keep; if (sheetOpen()) jobsSheet();
+    } });
   }
   function howTo() {
     sheet('<div class="grip"></div><h2>How to write</h2><div class="st-help">' +
@@ -2039,6 +2130,7 @@
     }
     if (t.dataset.jump) { var j = S.entries.filter(function (x) { return x.id === t.dataset.jump; })[0]; if (!j) return; openDay(j.day); var el2 = document.querySelector('[data-e="' + j.id + '"]'); if (el2) { el2.scrollIntoView({ block: 'center' }); el2.classList.add('sel'); setTimeout(function () { el2.classList.remove('sel'); }, 1400); } return; }
     if (t.dataset.me) { var pp = (S.proj.people || []).filter(function (x) { return x.handle === t.dataset.me; })[0]; S.me = { name: pp.name, handle: pp.handle }; await kvSet('me:' + S.proj.project.id, S.me); meSquare(); await loadCx(); closeSheet(); toast('You’re ' + pp.name + '.'); render(); S.pack = null; packsLoad(true); return; }
+    if (t.dataset.forget != null) { forgetJob((S.jobsAll || [])[+t.dataset.forget]); return; }   // 2.36
     if (t.dataset.job != null) { var jb = (S.jobsAll || S.jobsFound || [])[+t.dataset.job]; S.jobsFound = null; if (jb) { await kvSet('jobPin', jb.project.id); if (S.proj && !S.proj.demo && S.proj.project.id === jb.project.id) { closeSheet(); return; } await takeProject(jb); } return; }
     if (t.dataset.filter) { S.filter = t.dataset.filter; renderFindAll(); return; }
     if (t.dataset.fix) { closeSheet(); var fx = S.entries.filter(function (x) { return x.id === t.dataset.fix; })[0]; openDay(fx.day); S.edit = fx.id; S.as = 'flowon'; renderDay(); var bb = $('box'); bb.value = (fx.raw || fx.text) + ' ; '; bb.focus(); reads(); return; }
@@ -2068,7 +2160,8 @@
     else if (act === 'pushon') { if (await pushOn()) packsSettings(); }
     else if (act === 'pushoff') { await pushOff(); packsSettings(); }
     else if (act === 'pushtest') { await pushTest(); }
-    else if (act === 'jobs') { if (S.proj && S.proj.demo && !dropReady(S.packCfg)) packsSettings(); else jobsSheet(); }
+    else if (act === 'jobs') { S.jobsEdit = false; if (S.proj && S.proj.demo && !dropReady(S.packCfg)) packsSettings(); else jobsSheet(); }
+    else if (act === 'jobsedit') { S.jobsEdit = !S.jobsEdit; buzz(6); jobsSheet(); }
     else if (act === 'jobcheck') { toast('Looking for your job in BTC…'); await projSync(true); if (sheetOpen()) jobsSheet(); }
     else if (act === 'howto') howTo();
     else if (act === 'packall') { S.packAll = !S.packAll; renderDays(); }
@@ -2302,5 +2395,5 @@
     var fit = function () { var v = window.visualViewport; document.body.style.height = v.height + 'px'; document.body.style.transform = v.offsetTop ? 'translateY(' + v.offsetTop + 'px)' : ''; };
     window.visualViewport.addEventListener('resize', fit); window.visualViewport.addEventListener('scroll', fit); fit();
   }
-  window.BTCWalk = { parse: parse, state: S, version: VERSION, render: function () { render(); }, loadProjectFile: loadProjectFile, wings: wingsCheck, wingsPick: wingsPick, _t: { jobsFromDrop: jobsFromDrop, inspWarm: inspWarm, render: render, kvSet: kvSet, kvGet: kvGet, readReply: readReply, sizeOf: sizeOf } };
+  window.BTCWalk = { parse: parse, state: S, version: VERSION, render: function () { render(); }, loadProjectFile: loadProjectFile, wings: wingsCheck, wingsPick: wingsPick, _t: { jobsFromDrop: jobsFromDrop, jobsSheet: jobsSheet, foldOldCopies: foldOldCopies, inspWarm: inspWarm, render: render, kvSet: kvSet, kvGet: kvGet, readReply: readReply, sizeOf: sizeOf } };
 })();

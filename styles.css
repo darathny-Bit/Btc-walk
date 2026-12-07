@@ -801,3 +801,8 @@ body.inday .dhead { padding-top: calc(var(--safe-t) + 8px); background: #000; }
 .ow-other .ow-i { background: var(--panel); }
 .ow-other .ow-i > b { font-weight: 500; color: var(--ink2); }
 .ow-who { color: var(--muted); }
+/* Job sheet: Edit › Forget (2.36) */
+.jb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.jb-edit { background: none; border: 0; color: var(--lime); font: inherit; font-size: 16px; font-weight: 600; padding: 8px 4px; min-height: 44px; }
+.jb-forget { flex: none; font-size: 14px; font-weight: 600; color: #fff; background: #B3122E; border-radius: 999px; padding: 6px 12px; }
+.list button[disabled] { opacity: .45; }
