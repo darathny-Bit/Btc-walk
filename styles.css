@@ -806,3 +806,13 @@ body.inday .dhead { padding-top: calc(var(--safe-t) + 8px); background: #000; }
 .jb-edit { background: none; border: 0; color: var(--lime); font: inherit; font-size: 16px; font-weight: 600; padding: 8px 4px; min-height: 44px; }
 .jb-forget { flex: none; font-size: 14px; font-weight: 600; color: #fff; background: #B3122E; border-radius: 999px; padding: 6px 12px; }
 .list button[disabled] { opacity: .45; }
+/* They owe us opens in place like an action card (2.36, Darath 7 Dec): the same grow, ease and timing as .pa-d */
+.ow { transition: border-color .26s ease, box-shadow .26s ease; }
+.ow.open { box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.ow-d, .ow-xd { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .26s ease, visibility 0s .26s; }
+.ow-d > div, .ow-xd > div { overflow: hidden; min-height: 0; }
+.ow.open .ow-d, .ow-sw.open .ow-xd { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
+.ow-cnt { transition: opacity .2s ease; } .ow.open .ow-cnt { opacity: 0; }
+.ow-chev { transition: transform .26s ease, margin .26s ease; } .ow.open .ow-chev { transform: rotate(45deg); margin-top: -4px; }
+.ow-h:active { transform: scale(.985); } .ow-h { transition: transform .15s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .ow, .ow-d, .ow-xd, .ow-cnt, .ow-chev, .ow-h { transition: none; } }

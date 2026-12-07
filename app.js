@@ -937,7 +937,6 @@
     if (S.openAct && !list.some(function (a) { return a.id === S.openAct; })) S.openAct = null;
     var show = S.packAll ? list : list.slice(0, 4);
     if (!list.length && !S.packErr && oweList().length) return '';   // only chases open: They owe us says it all
-    if (S.owOpen && oweList().length) return '<div class="sec pa-fold">Your actions' + (list.length ? ' · ' + list.length + (late ? ' · <span class="pa-late">' + late + ' late</span>' : '') : '') + '<button type="button" class="pa-show" data-act="owclose">Show</button></div>';
     // Quiet cards (2.13): plain tiles like the rest of the app; age is a small dot and a day count, NEW a thin violet edge
     var dueOf = function (a) {
       if (!a.due) return { txt: '', cls: '' };
@@ -1006,19 +1005,32 @@
       if (a.mine === false) return '<div class="ow-sw ow-other" data-oid="' + esc(a.id) + '"><div class="ow-i"><b>' + esc(a.title) + '</b><div class="ow-m"><span class="' + du.c.trim() + '">' + du.t + '</span><span class="ow-who">' + esc(a.by || '?') + ' chasing</span><span class="ow-c">' + esc(chaseText(a)) + '</span></div></div></div>';   // someone else's chase (2.35): shown, not swiped
       return '<div class="ow-sw' + (on ? ' open' : '') + '" data-oid="' + esc(a.id) + '"><div class="ow-bg"><span>✓ Chased today</span></div><div class="ow-i">' +
         '<b>' + esc(a.title) + '</b><div class="ow-m"><span class="' + du.c.trim() + '">' + du.t + '</span><span class="ow-c' + (chasedToday(a) ? ' now' : '') + '">' + esc(chaseText(a)) + '</span></div>' +
-        (on ? '<div class="ow-btns"><button type="button" class="btn" data-owdone="' + esc(a.id) + '">They’ve sent it</button>' + (chasedToday(a) ? '' : '<button type="button" class="btn" data-owchase="' + esc(a.id) + '">Chased today</button>') + '</div>' : '') + '</div></div>';
+        '<div class="ow-xd"><div><div class="ow-btns"><button type="button" class="btn" data-owdone="' + esc(a.id) + '">They’ve sent it</button>' + (chasedToday(a) ? '' : '<button type="button" class="btn" data-owchase="' + esc(a.id) + '">Chased today</button>') + '</div></div></div></div></div>';
     };
     var party = function (k) {
       var l = groups[k].slice().sort(function (x, y) { return String(x.due || '9').localeCompare(String(y.due || '9')); }), ln = lateOf(l), open = S.owOpen === k, p = l[0].party || { name: k }, ct = contactOf(p);
       var ini = k.replace(/[^A-Za-z ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase() || '?';
       var head = '<button type="button" class="ow-h" data-owp="' + esc(k) + '" aria-expanded="' + open + '"><span class="ow-av">' + esc(ini) + '</span><span class="ow-n"><b>' + esc(k) + '</b><span>' + esc(p.role || 'Outside party') + '</span></span>' +
-        '<span class="ow-late' + (ln ? '' : ' none') + '">' + (ln ? ln + ' late' : 'none late') + '</span>' + (open ? '' : '<span class="ow-cnt">' + l.length + '</span>') + '<span class="ow-chev' + (open ? ' up' : '') + '"></span></button>';
-      if (!open) return '<div class="ow">' + head + '</div>';
+        '<span class="ow-late' + (ln ? '' : ' none') + '">' + (ln ? ln + ' late' : 'none late') + '</span><span class="ow-cnt">' + l.length + '</span><span class="ow-chev"></span></button>';
       var subj = encodeURIComponent((S.proj.project.name || 'Job') + ': ' + l[0].title);
       var btns = (ct.phone || ct.email) ? '<div class="ow-ct">' + (ct.phone ? '<a class="btn" href="tel:' + esc(ct.phone) + '">Call</a>' : '') + (ct.email ? '<a class="btn" href="mailto:' + esc(ct.email) + '?subject=' + subj + '">Email</a>' : '') + '</div>' : '<div class="ow-noct">No contact saved for ' + esc(k) + ' in BTC (Project set-up › Outside parties)</div>';
-      return '<div class="ow open">' + head + btns + l.map(item).join('') + (hintLeft() && l.some(function (a) { return a.mine !== false; }) ? '<div class="ow-hint">Swipe right on one of yours: chased today · tap for more</div>' : '') + '</div>';
+      // 2.36 (Darath 7 Dec): a party opens in place like an action card (setOwOpen), never by drawing the page again
+      return '<div class="ow' + (open ? ' open' : '') + '" data-owk="' + esc(k) + '">' + head + '<div class="ow-d"><div>' + btns + l.map(item).join('') + (hintLeft() && l.some(function (a) { return a.mine !== false; }) ? '<div class="ow-hint">Swipe right on one of yours: chased today · tap for more</div>' : '') + '</div></div></div>';
     };
     return '<div class="sec">They owe us · ' + list.length + (late ? ' · <span class="pa-late">' + late + ' late</span>' : '') + '</div><div class="ows">' + order.map(party).join('') + '</div>';
+  }
+  // They owe us opens and closes in place, the same as an action card (2.36, Darath 7 Dec): one party open at a time,
+  // it grows where it sits and the page scrolls only as far as it needs to show it
+  function setOwOpen(k) {
+    S.owOpen = k || null; S.owItem = null;
+    document.querySelectorAll('.ow').forEach(function (el) { el.classList.toggle('open', !!k && el.dataset.owk === k); });
+    document.querySelectorAll('.ow-sw.open').forEach(function (el) { el.classList.remove('open'); });
+    if (k) { var el = document.querySelector('.ow.open'); if (el) setTimeout(function () { el.scrollIntoView({ block: 'nearest', behavior: MOTION ? 'smooth' : 'auto' }); }, 280); }
+  }
+  function setOwItem(id) {
+    S.owItem = id || null;
+    document.querySelectorAll('.ow-sw').forEach(function (el) { el.classList.toggle('open', !!id && el.dataset.oid === id); });
+    if (id) { var el = document.querySelector('.ow-sw.open'); if (el) setTimeout(function () { el.scrollIntoView({ block: 'nearest', behavior: MOTION ? 'smooth' : 'auto' }); }, 280); }
   }
   async function oweChase(id) {
     var a = oweList().filter(function (x) { return x.id === id; })[0]; if (!a || a.mine === false) return;
@@ -2095,8 +2107,8 @@
     }
     var owc = ev.target.closest && ev.target.closest('[data-owchase]'); if (owc) { oweChase(owc.dataset.owchase); return; }
     var owd = ev.target.closest && ev.target.closest('[data-owdone]'); if (owd) { S.owItem = null; packMark(owd.dataset.owdone); return; }
-    var owh = ev.target.closest && ev.target.closest('[data-owp]'); if (owh) { S.owOpen = S.owOpen === owh.dataset.owp ? null : owh.dataset.owp; S.owItem = null; renderDays(); buzz(6); return; }
-    var owi = ev.target.closest && ev.target.closest('.ow-sw:not(.ow-other)'); if (owi && !ev.target.closest('a')) { if (Date.now() - swipedAt < 350) return; S.owItem = S.owItem === owi.dataset.oid ? null : owi.dataset.oid; renderDays(); buzz(4); return; }
+    var owh = ev.target.closest && ev.target.closest('[data-owp]'); if (owh) { setOwOpen(S.owOpen === owh.dataset.owp ? null : owh.dataset.owp); buzz(6); return; }
+    var owi = ev.target.closest && ev.target.closest('.ow-sw:not(.ow-other)'); if (owi && !ev.target.closest('a')) { if (Date.now() - swipedAt < 350) return; setOwItem(S.owItem === owi.dataset.oid ? null : owi.dataset.oid); buzz(4); return; }
     var ip = ev.target.closest && ev.target.closest('[data-inph]'); if (ip && inspLive()) { var aa = inspLive(), ss = S.inspSt[aa.id]; showPhotos(ss.photos.map(function (src) { return { src: src, e: { text: aa.insp.name } }; }), +ip.dataset.inph); return; }
     var ir = ev.target.closest && ev.target.closest('[data-inre]'); if (ir && inspLive()) {   // a tap on one of your answers: ask it again, your answer in the box to change
       var a2 = inspLive(), i2 = +ir.dataset.inre, y2 = S.inspSt[a2.id].items[i2]; S.inspCur = i2; S.inspRe = i2; inspPaint(true); var bx = $('box'); if (bx) { bx.value = y2 && y2.raw ? y2.raw : ''; grow(); reads(); try { bx.focus({ preventScroll: true }); } catch (e) { /* fine */ } } buzz(4); return; }
