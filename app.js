@@ -531,7 +531,8 @@
       if (e && e.shippedAt && !e.was) { e.was = e.raw || e.text; e.wasType = e.type; }   // amended after shipping (2.1): BTC prints the original too
       if (e && e.shippedAt) e.amendedAt = new Date().toISOString();
       if (e) { Object.assign(e, { wx: p.wx, crew: p.crew, lost: p.lost }); Object.assign(e, { raw: raw, type: type, line: p.line, text: p.text || '', action: p.action, who: p.who, party: p.party || '', dir: p.dir || '', priority: p.priority, due: p.due, notFound: p.notFound, edited: true, shipped: false, synced: false, there: !!p.there }, p.there ? { area: p.area, itp: p.itp, tag: p.tag } : {}); e.photos = S.photos.slice(); delete e.photo; await putEntry(e); }
-      S.edit = null; S.photos = []; S.as = null; S.lastEdit = Date.now(); if (e && (e.type === 'action' || clashy(e.type))) syncSoon(6500);   // 2.31: the save marks it unsent first, so don't ask whether it went renderDay(); toast(e && closedDay(e.day) ? 'Saved. It goes to BTC by itself.' : 'Saved'); return;
+      S.edit = null; S.photos = []; S.as = null; S.lastEdit = Date.now(); if (e && (e.type === 'action' || clashy(e.type))) syncSoon(6500);   // 2.31: the save marks it unsent first, so don't ask whether it went
+      renderDay(); toast(e && closedDay(e.day) ? 'Saved. It goes to BTC by itself.' : 'Saved'); return;
     }
     if (type === 'itp' && p.itp && p.line) { S.lastLine = { itp: p.itp, line: p.line }; kvSet('lastLine:' + S.proj.project.id, S.lastLine); }
     var en = { id: uid(), proj: S.proj.project.id, day: S.day, time: now, raw: raw, type: type, line: p.line, text: p.text || '', action: p.action, who: p.who, party: p.party || '', dir: p.dir || '', area: p.there ? p.area : where.area || '', itp: p.there ? p.itp : where.itp || '', tag: p.there ? p.tag : where.tag || '',
