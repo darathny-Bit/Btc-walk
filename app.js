@@ -210,13 +210,14 @@
     }
     var pm = /(^|\s)P([0123])(?=\s|$)/i.exec(text);   // P0 (2.23): works stopped now
     if (pm) { out.priority = 'P' + pm[2]; text = (text.slice(0, pm.index) + text.slice(pm.index + pm[0].length)).replace(/\s{2,}/g, ' '); }
-    var d = parseDue(text, day || today()); text = d.text; out.due = d.due;
+    var preDue = text.trim(), d = parseDue(text, day || today()); text = d.text; out.due = d.due;
     text = text.trim();
     var sep = out.forced && out.forced !== 'flowon' ? null : SEP.exec(text), lead = out.forced ? null : /^(clash|flow-?on|bridge)\b[:\s]*/i.exec(text);
     if (out.forced && out.forced !== 'flowon') { out.type = out.forced; out.text = text; }
     else if (sep) { out.type = 'flowon'; out.text = text.slice(0, sep.index).trim(); out.action = text.slice(sep.index + sep[0].length).trim(); }
     else if (lead) { out.type = 'flowon'; out.text = text.slice(lead[0].length).trim(); }
-    else { out.text = text; if (out.forced) out.type = out.forced; else if (people.length || party || out.priority || out.due || VERBS.test(text)) out.type = 'action'; }
+    else { out.text = text; if (out.forced) out.type = out.forced; else if (people.length || party || out.priority || VERBS.test(text)) out.type = 'action'; }
+    if (out.type === 'note' && out.due) { out.text = preDue; out.due = ''; }   // a day word alone never makes an action: a note keeps its words (WALK-1)
     if (out.forced === 'flowon') out.type = 'flowon';
     if (out.type === 'flowon' && lead && sep) out.text = out.text.replace(/^(clash|flow-?on|bridge)\b[:\s]*/i, '');
     out.who = people.map(function (p) { return p.handle; }).filter(function (h, k, a) { return a.indexOf(h) === k; }).join(' ');   // one or more (1.7): @AK @SR is 'AK SR'
