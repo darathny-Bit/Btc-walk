@@ -452,7 +452,7 @@ html.ios .bar { padding-top: calc(max(var(--safe-t), 20px) + 25px); padding-bott
 .pa-di { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .pa-r { display: flex; justify-content: space-between; gap: 14px; font-size: 13.5px; }
 .pa-r span { color: var(--muted); flex: none; } .pa-r b { font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; }
-.pa-btns { display: flex; gap: 8px; margin-top: 4px; } .pa-btns .btn { flex: 1; min-height: 50px; }
+.pa-btns { display: flex; gap: 8px; margin-top: 4px; } .pa-btns .btn { flex: 1; min-height: 50px; white-space: nowrap; }
 .pa-sw.open .pa { box-shadow: 0 10px 30px rgba(0,0,0,.5); touch-action: auto; }
 .pa-sw.open .pa-m > span:first-child { white-space: normal; }
 .pa-sw:not(.open) .pa:active { transform: scale(.985); }
