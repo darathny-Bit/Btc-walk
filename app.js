@@ -1392,6 +1392,7 @@
     await kvSet('project', p); S.proj = p;
     S.entries = await allEntries(p.project.id); S.newParties = (await kvGet('parties:' + p.project.id)) || []; S.gone = (await kvGet('gone:' + p.project.id)) || [];
     var me = await kvGet('me:' + p.project.id); S.me = me || null; S.loc = null; await kvSet('loc', null);
+    S.closed = (await kvGet('closed:' + p.project.id)) || {}; S.lastLine = (await kvGet('lastLine:' + p.project.id)) || null;   // each job its own closed days (SYNC-6)
     await loadCx();
     closeSheet(); S.view = 'days'; render();
     toast(from ? 'Moved to ' + p.project.name + ', the job BTC sends now. ' + from + '’s days stay on this phone (Settings › Job).' : 'Loaded ' + p.project.name + (p.made ? ' (from ' + dayLabel(p.made.slice(0, 10)) + ')' : '') + '.');
@@ -1650,6 +1651,7 @@
     var p = JSON.parse(JSON.stringify(DEMO)); p.made = new Date().toISOString(); p.loadedAt = p.made;
     await kvSet('project', p); S.proj = p; S.entries = await allEntries(p.project.id); S.newParties = (await kvGet('parties:' + p.project.id)) || []; S.gone = (await kvGet('gone:' + p.project.id)) || [];
     S.me = (await kvGet('me:' + p.project.id)) || { name: 'Sam Rivers', handle: 'SR' }; await kvSet('me:' + p.project.id, S.me);
+    S.closed = (await kvGet('closed:' + p.project.id)) || {};
     if (!S.entries.length) await seedDemo();
     await loadCx();
     closeSheet(); S.view = 'days'; render();
