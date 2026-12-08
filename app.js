@@ -1442,13 +1442,18 @@
       await kvSet('jobsKnown', allIds.concat(known.filter(function (id) { return allIds.indexOf(id) < 0; })));
       var pin = await kvGet('jobPin'), byId = function (id) { return jobs.filter(function (j) { return ids(j).indexOf(id) >= 0; })[0]; };
       var cur = S.proj && !S.proj.demo ? S.proj : null;
-      var want = fresh.length ? fresh[0] : (pin && byId(pin)) || jobs[0];
-      if (fresh.length) await kvSet('jobPin', null);
+      // SYNC-1: a new job only takes the phone over when the person on this phone is one of its people (or the phone has no
+      // job yet); any other job is only listed under Settings › Job. Otherwise the phone stays on the job it is on.
+      var meOf = function (j) { if (!S.me) return null; var nm = String(S.me.name || '').trim().toLowerCase(); return (j.people || []).filter(function (x) { return nm ? String(x.name || '').trim().toLowerCase() === nm : x.handle === S.me.handle; })[0] || null; };
+      var mineFresh = fresh.filter(function (j) { return !cur || !!meOf(j); });
+      var want = mineFresh.length ? mineFresh[0] : (pin && byId(pin)) || (cur && byId(cur.project.id)) || jobs.filter(function (j) { return !!meOf(j); })[0] || jobs[0];
+      if (mineFresh.length) await kvSet('jobPin', null);
+      if (cur && want !== byId(cur.project.id) && S.me && !(await kvGet('me:' + want.project.id))) { var mw = meOf(want); if (mw) await kvSet('me:' + want.project.id, { name: mw.name, handle: mw.handle }); }   // the same person there: no Who are you?
       // the job this phone is on was an old copy: its lines, you and what's waiting to go carry over to the one copy
-      if (cur && !fresh.length && byId(cur.project.id) && byId(cur.project.id).project.id !== cur.project.id && (!pin || byId(pin) === byId(cur.project.id))) want = byId(cur.project.id);
+      if (cur && !mineFresh.length && byId(cur.project.id) && byId(cur.project.id).project.id !== cur.project.id && (!pin || byId(pin) === byId(cur.project.id))) want = byId(cur.project.id);
       if (want.aliases && want.aliases.length) { var moved = await carryOver(want); if (cur && want.aliases.indexOf(cur.project.id) >= 0) { if (pin) await kvSet('jobPin', want.project.id); await takeProject(want, false); toast(want.project.name + ' is one job again: ' + (moved ? moved + ' line' + (moved === 1 ? '' : 's') + ' carried over, ' : '') + 'nothing lost.'); return; } }
       if (cur && cur.project.id === want.project.id) { if ((want.made || '') > (cur.made || '')) await takeProject(want, true); else if (manual) toast('Up to date: ' + want.project.name + ', from BTC ' + whenLabel(want.made) + '.'); return; }
-      if (cur && !fresh.length && !manual && !byId(cur.project.id)) { /* a job loaded by hand that BTC doesn't send, and nothing new: leave it */ }
+      if (cur && !mineFresh.length && !manual && !byId(cur.project.id)) { /* a job loaded by hand that BTC doesn't send, and nothing new: leave it */ }
       await takeProject(want, false, cur ? cur.project.name : '');
     } catch (e) { if (manual) toast('Couldn’t reach BTC: try again when you have signal.', true); }
   }
