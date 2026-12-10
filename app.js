@@ -5,7 +5,7 @@
    the phone follows the job BTC sends and moves to a new one by itself (2.29). Nothing goes anywhere else. */
 'use strict';
 (function () {
-  var VERSION = '2.37';
+  var VERSION = '2.38';
   // iPhone (2.16.1): iOS 27 lays a frozen glass blur over the top of home-screen web apps, so on an iPhone or iPad the top
   // bar is taller, its buttons shifted down below the haze. Undo with the 'ios' class.
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
@@ -2317,6 +2317,7 @@
     return o[((w % n) + n) % n];
   }
   function wingsCheck(force) {
+    if (!force) return;   // 2.38 (Darath 10 Dec): turned off; it never shows by itself. BTCWalk.wings(true) still shows it.
     try {
       var p = S.proj; if (!p || (p.demo && !force) || !S.me) return;
       var now = new Date(), day = today();

@@ -174,6 +174,8 @@ There's no Ship button. Today: **Close Day** (sign, pick a reviewer), then the b
 
 ## Wings Friday (2.20)
 
+**Turned off (2.38, Darath 10 Dec):** it no longer shows by itself. `BTCWalk.wings(true)` in the console still shows it.
+
 Every Friday from 11:00 one person in M&E is drawn to buy everyone chicken wings, in either mode. The draw comes from the week and the team's initials (no server), so every phone and BTC on the PC show the same person, and nobody pays twice before everyone has paid once. Shown once per Friday to M&E (and All teams), never in the demo.
 
 ## Commissioning mode (2.19)
